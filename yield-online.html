@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Firecracker Yield ONLINE · จอใหญ่</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="shared/theme.css"></head><body>
+<script src="shared/theme.js"></script>
+<script src="shared/peerjs.min.js"></script>
+<script src="shared/qrcode.js"></script>
+<script src="shared/net.js"></script>
+<script>
+// FIRECRACKER YIELD — ONLINE. This tab is the big screen AND the game server.
+// Phones scan the QR -> play.html -> send a steering angle. Teams are random, split into 4.
+const CX = 700, CY = 520, R0 = 470, R1 = 230, CELL = 12, GN = 80, GX = CX - GN * CELL / 2, GY = CY - GN * CELL / 2;
+const TEAMS = [
+  { name: 'ทีมมังกร', zh: '龙', color: '#FF4D5E', rgb: [255, 77, 94] },
+  { name: 'ทีมทอง', zh: '金', color: '#F7C431', rgb: [247, 196, 49] },
+  { name: 'ทีมหยก', zh: '玉', color: '#25D199', rgb: [37, 209, 153] },
+  { name: 'ทีมคราม', zh: '蓝', color: '#55A8FF', rgb: [85, 168, 255] },
+];
+const Q = K.params, DUR = +(Q.get('dur') || 150), SPEED = 78, TURN = 7.5, VW = 27, VH = 47;   // phone map window (portrait)
+const BOT_NAMES = K.NAMES.map(n => n + ' 🤖');
+let own, trail, R, off, offCtx, img, gridLines, qrImg;
+let phase = 'lobby', clock = 0, endAt = 0, winner = null;
+const pl = [];                // every player ever (index = id); humans keep their slot when they reconnect
+const byToken = new Map(), byCid = new Map();
+const idx = (i, j) => j * GN + i;
+const cellOf = (x, y) => [Math.floor((x - GX) / CELL), Math.floor((y - GY) / CELL)];
+const cellC = (i, j) => [GX + i * CELL + CELL / 2, GY + j * CELL + CELL / 2];
+const active = () => pl.filter(p => !p.left);
+const humans = () => pl.filter(p => !p.left && !p.bot);
+
+// ---------- room ----------
+let code = sessionStorage.getItem('kzRoom') || Q.get('room') || Net.newCode();
+const net = Net.host(code, {
+  onReady(c) { code = c; sessionStorage.setItem('kzRoom', c); makeQR(); },
+  onMsg(cid, m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'hi') {
+      const token = String(m.id || cid).slice(0, 40), name = String(m.name || 'ผู้เล่น').replace(/\s+/g, ' ').trim().slice(0, 14) || 'ผู้เล่น';
+      let p = byToken.get(token);
+      if (p) { if (p.cid && p.cid !== cid) byCid.delete(p.cid); p.name = name; if (p.left) { p.left = false; placeNew(p); } }
+      else {
+        p = mkPlayer(name, pickTeam(), false); p.token = token; byToken.set(token, p);
+        K.log([[name, TEAMS[p.team].color], [' เข้าห้อง → ', 'rgba(255,230,190,0.7)', 400], [TEAMS[p.team].name, TEAMS[p.team].color]]);
+        placeNew(p);
+      }
+      p.cid = cid; p.seen = performance.now(); byCid.set(cid, p);
+      net.send(cid, { t: 'you', name: p.name, team: p.team });
+    } else if (m.t === 'in') {
+      const p = byCid.get(cid); if (!p) return;
+      p.seen = performance.now();
+      if (typeof m.a === 'number' && isFinite(m.a)) p.want = m.a;
+    }
+  },
+  onLeave(cid) {
+    const p = byCid.get(cid); byCid.delete(cid);
+    if (p && p.cid === cid) { p.cid = null; p.awaySince = performance.now(); }
+  },
+});
+
+function mkPlayer(name, team, bot) {
+  const p = { id: pl.length, name, team, bot, x: CX, y: CY, a: K.rand() * 6.283, want: null, dead: 0, tr: [], wps: [], caps: 0, cuts: 0, think: 0, left: false };
+  pl.push(p); return p;
+}
+function teamCounts() { const c = [0, 0, 0, 0]; for (const p of active()) c[p.team]++; return c; }
+function pickTeam() { const c = teamCounts(), m = Math.min(...c), ks = [0, 1, 2, 3].filter(k => c[k] === m); return ks[Math.floor(Math.random() * ks.length)]; }
+function shuffleTeams() {
+  const a = active(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  const off0 = Math.floor(Math.random() * 4);
+  a.forEach((p, i) => { p.team = (i + off0) % 4; if (p.cid) net.send(p.cid, { t: 'you', name: p.name, team: p.team }); placeNew(p); });
+  K.log([['🎲 สุ่มทีมใหม่ ', K.C.gold2], `${a.length} คน หาร 4`]);
+}
+function addBots(n) { for (let i = 0; i < n; i++) { const b = mkPlayer(BOT_NAMES[pl.length % BOT_NAMES.length], pickTeam(), true); placeNew(b); } }
+function placeNew(p) {
+  const tm = TEAMS[p.team], a = Math.random() * 6.283, d = Math.random() * 40;
+  p.x = tm.bx + Math.cos(a) * d; p.y = tm.by + Math.sin(a) * d; p.a = Math.atan2(CY - p.y, CX - p.x); p.want = null;
+  for (const q of p.tr) trail[q] = 0; p.tr = []; p.wps = []; p.dead = 0;
+  if (phase === 'play' && !ownedBy(p.team)) p.dead = 0.01;
+}
+function ownedBy(team) { for (let q = 0; q < GN * GN; q += 5) if (own[q] === team + 1) return true; return false; }
+
+// ---------- board ----------
+function resetBoard() {
+  own = new Int8Array(GN * GN); trail = new Int16Array(GN * GN); R = R0;
+  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const [x, y] = cellC(i, j); own[idx(i, j)] = Math.hypot(x - CX, y - CY) < R0 ? 0 : -1; }
+  TEAMS.forEach((tm, k) => {
+    const a = k * Math.PI / 2 + Math.PI / 4; tm.bx = CX + Math.cos(a) * 190; tm.by = CY + Math.sin(a) * 190;
+    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const [x, y] = cellC(i, j); if (Math.hypot(x - tm.bx, y - tm.by) < 62) own[idx(i, j)] = k + 1; }
+  });
+}
+function startRound() {
+  resetBoard(); K.feed = []; winner = null;
+  for (const p of active()) { p.caps = 0; p.cuts = 0; placeNew(p); }
+  phase = 'count'; clock = 0;
+  K.log([['🧨 เริ่มรอบใหม่ ', K.C.gold2], `${active().length} คน · ${humans().length} คนจริง`]);
+}
+function toLobby() { phase = 'lobby'; resetBoard(); for (const p of active()) placeNew(p); }
+
+const G = {
+  manual: true, duration: DUR,
+  init() {
+    resetBoard();
+    off = document.createElement('canvas'); off.width = GN; off.height = GN; offCtx = off.getContext('2d'); img = offCtx.createImageData(GN, GN);
+    gridLines = document.createElement('canvas'); gridLines.width = GN * CELL; gridLines.height = GN * CELL;
+    const g = gridLines.getContext('2d'); g.strokeStyle = 'rgba(10,0,20,0.35)'; g.lineWidth = 1;
+    for (let i = 0; i <= GN; i++) { g.beginPath(); g.moveTo(i * CELL + 0.5, 0); g.lineTo(i * CELL + 0.5, GN * CELL); g.moveTo(0, i * CELL + 0.5); g.lineTo(GN * CELL, i * CELL + 0.5); g.stroke(); }
+    if (+Q.get('bots')) addBots(+Q.get('bots'));
+  },
+  update(dt) {
+    // drop humans who have been gone for 60 s (their slot stays reserved for a reconnect until then)
+    const now = performance.now();
+    for (const p of pl) if (!p.bot && !p.left && !p.cid && p.awaySince && now - p.awaySince > 60000) {
+      p.left = true; for (const q of p.tr) trail[q] = 0; p.tr = [];
+      K.log([[p.name, TEAMS[p.team].color], [' ออกจากห้อง', 'rgba(255,230,190,0.6)', 400]]);
+    }
+    if (phase === 'lobby') { K.t += dt; lobbyWander(dt); return; }
+    if (phase === 'count') { clock += dt; K.t += dt; if (clock >= 4) { phase = 'play'; clock = 0; } return; }
+    if (phase === 'end') { K.t += dt; endAt += dt; return; }
+    clock += dt; K.t += dt;
+    const t = clock;
+    const nr = t < 30 ? R0 : K.lerp(R0, R1, K.clamp((t - 30) / (DUR - 35), 0, 1));
+    if (nr < R - 1) {
+      R = nr;
+      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const q = idx(i, j); if (own[q] >= 0) { const [x, y] = cellC(i, j); if (Math.hypot(x - CX, y - CY) > R) { own[q] = -1; trail[q] = 0; } } }
+    }
+    if (Math.abs(t - 30) < dt / 2) K.log([['⚠ ', '#ff6b6b'], ['Edge exclusion ขยาย! ', '#ff6b6b'], 'die ขอบ wafer เริ่มหาย']);
+    for (const p of pl) {
+      if (p.left) continue;
+      if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) respawn(p); continue; }
+      if (p.bot) brain(p, dt);
+      else if (p.want !== null) { const d = ((p.want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = TURN * dt; p.a += K.clamp(d, -tr, tr); }
+      p.x += Math.cos(p.a) * SPEED * dt; p.y += Math.sin(p.a) * SPEED * dt;
+      const [i, j] = cellOf(p.x, p.y);
+      if (i < 0 || j < 0 || i >= GN || j >= GN || own[idx(i, j)] < 0) { kill(p, null); continue; }
+      const q = idx(i, j), mine = own[q] === p.team + 1;
+      if (trail[q] && trail[q] - 1 !== p.id) {
+        const v = pl[trail[q] - 1];
+        if (v.team !== p.team && !v.dead) { p.cuts++; kill(v, p); }
+      }
+      if (mine) { if (p.tr.length) capture(p); }
+      else if (!trail[q]) { trail[q] = p.id + 1; p.tr.push(q); }
+    }
+    if (t > DUR) {
+      phase = 'end'; endAt = 0; winner = scores()[0];
+      K.log([['🏆 ', K.C.gold2], [winner.name, winner.color], [` ชนะ! Yield ${winner.pct.toFixed(1)}%`, K.C.gold2]]);
+      const tm = TEAMS[winner.k]; for (let n = 0; n < 4; n++) K.burst(tm.bx + K.r(-60, 60), tm.by + K.r(-60, 60), n % 2 ? K.C.gold2 : tm.color, 60, 320, 1.6);
+    }
+  },
+  draw(ctx) {
+    K.drawBg(ctx);
+    K.wafer(ctx, CX, CY, R0, { dies: 2, base: '#262b48', light: '#4d5a85', dark: '#0f1226', glow: 'rgba(255,190,60,0.35)', glowBlur: 50, rimW: 4, sheen: 0.4 + K.t * 0.03, gridColor: 'rgba(0,0,0,0)' });
+    const d = img.data, pulse = 0.5 + 0.5 * Math.sin(K.t * 6);
+    for (let q = 0; q < GN * GN; q++) {
+      const o = own[q], k = q * 4;
+      if (o > 0) { const c = TEAMS[o - 1].rgb, sh = ((q % GN) + ((q / GN) | 0)) % 2 ? 1 : 0.9; d[k] = c[0] * sh; d[k + 1] = c[1] * sh; d[k + 2] = c[2] * sh; d[k + 3] = 255; }
+      else { d[k] = 0; d[k + 1] = 0; d[k + 2] = 0; d[k + 3] = 0; }
+      if (trail[q] && pl[trail[q] - 1]) { const c = TEAMS[pl[trail[q] - 1].team].rgb; d[k] = c[0] * 0.6 + 100; d[k + 1] = c[1] * 0.6 + 100; d[k + 2] = c[2] * 0.6 + 100; d[k + 3] = 120 + 100 * pulse; }
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.save(); ctx.beginPath(); ctx.arc(CX, CY, R0, 0, Math.PI * 2); ctx.clip();
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(off, GX, GY, GN * CELL, GN * CELL); ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(gridLines, GX, GY);
+    ctx.beginPath(); ctx.arc(CX, CY, R0 + 2, 0, Math.PI * 2); ctx.arc(CX, CY, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(50,0,10,0.78)'; ctx.fill();
+    ctx.restore();
+    if (R < R0 - 1) { ctx.save(); ctx.setLineDash([16, 10]); ctx.lineDashOffset = -K.t * 40; ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 4; ctx.shadowColor = '#ff4d5e'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    TEAMS.forEach(tm => { if (Math.hypot(tm.bx - CX, tm.by - CY) < R) { ctx.font = K.font(40, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(30,0,8,0.35)'; ctx.fillText(tm.zh, tm.bx, tm.by); } });
+    for (const p of pl) if (!p.left && !p.dead) drawPlayer(ctx, p);
+    for (const p of pl) if (!p.left && !p.dead) K.label(ctx, p.x, p.y - 20, p.name, p.bot ? 'rgba(255,240,220,0.75)' : TEAMS[p.team].color, p.bot ? 11 : 14, p.bot ? 500 : 700);
+    if (phase === 'lobby') drawLobby(ctx);
+    else K.howto(ctx, 'ลากนิ้วบนมือถือ · ออกจากสีทีม แล้ววนกลับบ้าน = ยึด die ข้างใน · ชนหางศัตรู = ตัดทิ้ง');
+    drawButtons(ctx);
+  },
+  overlay(ctx) {
+    if (phase === 'count') {
+      if (clock < 3) big(ctx, ['3', '2', '1'][Math.floor(clock)], 1 - (clock % 1));
+      else big(ctx, 'จุดประทัด! 点炮', 1 - (clock - 3), K.C.gold2, 90);
+    }
+    if (phase === 'end' && winner) big(ctx, `🏆 ${winner.name} ชนะ ${winner.pct.toFixed(1)}%`, 1, winner.color, 64);
+  },
+  info() {
+    const sc = scores(), hs = humans();
+    if (phase === 'lobby') {
+      const c = teamCounts();
+      return {
+        title: 'Firecracker Yield', sub: '鞭炮良率 · ONLINE · รอผู้เล่นสแกน QR',
+        stats: [{ k: 'ห้อง', v: code, c: K.C.gold2 }, { k: 'ผู้เล่นจริง', v: hs.length }, { k: 'บอท', v: active().length - hs.length }],
+        zone: 0, zoneLabel: 'รอเริ่มเกม · ' + (net.status === 'ready' ? 'ห้องเปิดแล้ว' : 'กำลังเปิดห้อง…'),
+        boardTitle: 'ผู้เล่นในห้อง (สุ่มทีม หาร 4)', boardUnit: 'ทีม', boardRows: 12,
+        board: TEAMS.map((tm, k) => ({ name: `${tm.name} ${tm.zh}`, color: tm.color, val: c[k] + ' คน' }))
+          .concat([...hs].reverse().slice(0, 8).map(p => ({ name: p.name, color: TEAMS[p.team].color, val: p.cid ? 'พร้อม' : 'หลุด…', tag: TEAMS[p.team].name, tagC: TEAMS[p.team].color, dead: !p.cid }))),
+      };
+    }
+    const top = active().sort((a, b) => b.caps - a.caps).slice(0, 4);
+    return {
+      title: 'Firecracker Yield', sub: `鞭炮良率 · ONLINE · ห้อง ${code} · ${hs.length} คนจริง`,
+      stats: [{ k: 'เวลาเหลือ', v: K.fmt(phase === 'play' ? DUR - clock : phase === 'count' ? DUR : 0) }, { k: 'นำอยู่', v: sc[0].name.replace('ทีม', ''), c: sc[0].color }, { k: 'Yield ทีมนำ', v: sc[0].pct.toFixed(0) + '%', c: sc[0].color }],
+      zone: (R0 - R) / (R0 - R1), zoneLabel: 'Edge exclusion ขยาย',
+      boardTitle: '% Yield ทีม · คนยึดเก่ง', boardUnit: 'yield / die', boardRows: 8,
+      board: sc.map(s => ({ name: `${s.name} ${s.zh}`, color: s.color, val: s.pct.toFixed(1) + '%' }))
+        .concat(top.map(p => ({ name: p.name, color: TEAMS[p.team].color, val: '+' + p.caps, tag: TEAMS[p.team].name, tagC: TEAMS[p.team].color, dead: p.dead > 0 }))),
+    };
+  },
+};
+
+function lobbyWander(dt) {
+  // in the lobby everyone just mills about on their own base so people can find their colour
+  for (const p of active()) {
+    const tm = TEAMS[p.team];
+    if (!p.bot && p.want !== null) { const d = ((p.want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; p.a += K.clamp(d, -TURN * dt, TURN * dt); }
+    else p.a += Math.sin(K.t * 0.7 + p.id) * 1.6 * dt;
+    p.x += Math.cos(p.a) * 40 * dt; p.y += Math.sin(p.a) * 40 * dt;
+    const dx = p.x - tm.bx, dy = p.y - tm.by, dd = Math.hypot(dx, dy);
+    if (dd > 50) { p.x = tm.bx + dx / dd * 50; p.y = tm.by + dy / dd * 50; if (p.bot || p.want === null) p.a = Math.atan2(-dy, -dx) + K.r(-0.6, 0.6); }
+  }
+}
+function scores() {
+  const c = [0, 0, 0, 0]; let live = 0;
+  for (let q = 0; q < GN * GN; q++) { if (own[q] >= 0) live++; if (own[q] > 0) c[own[q] - 1]++; }
+  return TEAMS.map((tm, k) => ({ k, name: tm.name, zh: tm.zh, color: tm.color, pct: c[k] / Math.max(1, live) * 100 })).sort((a, b) => b.pct - a.pct);
+}
+function capture(p) {
+  const team = p.team + 1;
+  for (const q of p.tr) { if (own[q] >= 0) own[q] = team; trail[q] = 0; }
+  const seen = new Uint8Array(GN * GN), st = [];
+  for (let i = 0; i < GN; i++) for (const q of [idx(i, 0), idx(i, GN - 1), idx(0, i), idx(GN - 1, i)]) if (!seen[q] && own[q] !== team) { seen[q] = 1; st.push(q); }
+  while (st.length) {
+    const q = st.pop(), i = q % GN, j = (q / GN) | 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
+      const n = idx(ni, nj); if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); }
+    }
+  }
+  let gained = 0;
+  for (let q = 0; q < GN * GN; q++) if (!seen[q] && own[q] >= 0 && own[q] !== team) { own[q] = team; gained++; if (trail[q]) { const v = pl[trail[q] - 1]; if (v && v.team !== p.team && !v.dead) kill(v, p); } }
+  gained += p.tr.length;
+  p.caps += gained; p.tr = []; p.wps = [];
+  if (p.cid) net.send(p.cid, { t: 'cap', n: gained });
+  if (gained > 12) {
+    K.burst(p.x, p.y, TEAMS[p.team].color, 34, 260, 1.1); K.burst(p.x, p.y, K.C.gold2, 20, 200, 0.9); K.burst(p.x, p.y, '#fff', 8, 120, 0.5);
+    K.pop(p.x, p.y - 26, `+${gained} die`, TEAMS[p.team].color, 24);
+    K.log([[p.name, TEAMS[p.team].color], [' ยึด ', 'rgba(255,230,190,0.8)', 400], [`+${gained} die`, K.C.gold2], [`  ให้${TEAMS[p.team].name}`, 'rgba(255,230,190,0.6)', 400]]);
+  }
+}
+function kill(v, by) {
+  for (const q of v.tr) trail[q] = 0; v.tr = []; v.wps = [];
+  v.dead = 3; K.burst(v.x, v.y, TEAMS[v.team].color, 18, 180); K.burst(v.x, v.y, '#fff', 8, 120);
+  if (v.cid) net.send(v.cid, { t: 'die', by: by ? by.name : null });
+  if (by) { K.log([[by.name, TEAMS[by.team].color], [' ตัดหาง ', '#ff9aa5', 500], [v.name, TEAMS[v.team].color], ['  ปัง!', 'rgba(255,230,190,0.6)', 400]]); K.pop(v.x, v.y - 22, 'ปัง!', '#fff', 28); }
+  else K.log([[v.name, TEAMS[v.team].color], [' หลุดขอบ wafer', 'rgba(255,230,190,0.75)', 400]]);
+}
+function respawn(p) {
+  const tm = TEAMS[p.team], cells = [];
+  for (let q = 0; q < GN * GN; q += 7) if (own[q] === p.team + 1) { const [x, y] = cellC(q % GN, (q / GN) | 0); if (Math.hypot(x - CX, y - CY) < R - 40) cells.push(q); }
+  if (cells.length) { const q = K.pick(cells); [p.x, p.y] = cellC(q % GN, (q / GN) | 0); }
+  else {
+    // the team lost all its land: re-seed a small base inside the living wafer so they can get back in
+    p.x = CX + (tm.bx - CX) * 0.3; p.y = CY + (tm.by - CY) * 0.3;
+    const [ci, cj] = cellOf(p.x, p.y);
+    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) if (own[idx(i, j)] === 0) own[idx(i, j)] = p.team + 1;
+  }
+  p.a = Math.atan2(CY - p.y, CX - p.x); p.want = null; p.dead = 0; p.tr = []; p.wps = [];
+}
+function brain(p, dt) {
+  const [i, j] = cellOf(p.x, p.y), inside = own[idx(i, j)] === p.team + 1;
+  p.think -= dt;
+  if (p.think <= 0) {
+    p.think = 0.25;
+    let best = null, bd = 55;
+    for (const o of pl) if (!o.left && !o.dead && o.team !== p.team && o.tr.length > 6 && K.rand() < 0.5) {
+      for (let k = 0; k < o.tr.length; k += 3) { const [x, y] = cellC(o.tr[k] % GN, (o.tr[k] / GN) | 0), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = [x, y]; } }
+    }
+    p.hunt = best;
+  }
+  if (p.tr.length > 4) for (const o of pl) if (!o.left && !o.dead && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 55 && K.rand() < 0.05) p.wps = [];
+  let tx, ty;
+  if (p.hunt && p.tr.length < 30) [tx, ty] = p.hunt;
+  else {
+    if (!p.wps.length) {
+      if (inside) {
+        const a = K.rand() * 6.283, L = K.r(50, 150), W = K.r(40, 120) * (K.rand() < 0.5 ? 1 : -1);
+        const dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+        const toC = Math.hypot(p.x - CX, p.y - CY) > R * 0.6 ? Math.atan2(CY - p.y, CX - p.x) : a;
+        const ax = Math.cos(toC) * 0.7 + dx * 0.3, ay = Math.sin(toC) * 0.7 + dy * 0.3;
+        p.wps = [[p.x + ax * L, p.y + ay * L], [p.x + ax * L + nx * W, p.y + ay * L + ny * W], [p.x + nx * W, p.y + ny * W], [p.x - ax * 15, p.y - ay * 15]];
+      } else {
+        let best = null, bd = 1e9;
+        for (let q = 0; q < GN * GN; q += 3) if (own[q] === p.team + 1) { const [x, y] = cellC(q % GN, (q / GN) | 0), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = [x, y]; } }
+        p.wps = [best || [CX, CY]];
+      }
+    }
+    [tx, ty] = p.wps[0];
+    if (Math.hypot(tx - p.x, ty - p.y) < 10) p.wps.shift();
+  }
+  if (Math.hypot(p.x - CX, p.y - CY) > R - 30) { tx = CX; ty = CY; p.wps = []; }
+  const want = Math.atan2(ty - p.y, tx - p.x);
+  const d = ((want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = 5 * dt;
+  p.a += K.clamp(d, -tr, tr);
+}
+function drawPlayer(ctx, p) {
+  const c = TEAMS[p.team].color, s = p.bot ? 1 : 1.25;
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a + Math.PI / 2); ctx.scale(s, s);
+  if (!p.bot) { ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(); }
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; K.rr(ctx, -6, -9, 14, 22, 4); ctx.fill();
+  K.rr(ctx, -7, -11, 14, 22, 4); ctx.fillStyle = '#e8283f'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c; ctx.stroke();
+  ctx.fillStyle = K.C.gold2; ctx.fillRect(-7, -3, 14, 3); ctx.fillRect(-7, 4, 14, 2);
+  ctx.restore();
+  const bx = p.x - Math.cos(p.a) * 13 * s, by = p.y - Math.sin(p.a) * 13 * s, f = Math.sin(K.t * 30 + p.id) * 2;
+  ctx.fillStyle = '#fff6c4'; ctx.beginPath(); ctx.arc(bx, by, 2.6 + f * 0.4, 0, Math.PI * 2); ctx.fill();
+  if (phase === 'play' && K.rand() < 0.3) K.parts.push({ x: bx, y: by, vx: K.r(-30, 30), vy: K.r(-30, 30), life: 0.25, max: 0.25, color: K.C.gold2, sz: 2 });
+}
+function big(ctx, txt, a, color = K.C.gold2, size = 120) {
+  ctx.save(); ctx.globalAlpha = K.clamp(a, 0, 1); ctx.font = K.font(size, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10; ctx.strokeStyle = '#2a0308'; ctx.strokeText(txt, CX, CY - 140);
+  ctx.shadowColor = color; ctx.shadowBlur = 30; ctx.fillStyle = color; ctx.fillText(txt, CX, CY - 140); ctx.restore();
+}
+
+// ---------- lobby card + QR ----------
+function joinURL() {
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  return base + 'play.html?r=' + code + (Net.MODE === 'bc' ? '&net=bc' : '');
+}
+function makeQR() {
+  const qr = qrcode(0, 'M'); qr.addData(joinURL()); qr.make();
+  const n = qr.getModuleCount(), s = 8, c = document.createElement('canvas'); c.width = c.height = (n + 4) * s;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1a0509';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect((k + 2) * s, (r + 2) * s, s, s);
+  qrImg = c;
+}
+function drawLobby(ctx) {
+  const x = 330, y = 150, w = 740, h = 640;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 40;
+  K.rr(ctx, x, y, w, h, 28); ctx.fillStyle = 'rgba(28,4,10,0.93)'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = K.C.gold; ctx.lineWidth = 3; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = K.C.gold2; ctx.font = K.font(40, 700); ctx.fillText('สแกนเพื่อเข้าเล่น 扫码', x + w / 2, y + 50);
+  if (qrImg) { const qs = 330; ctx.imageSmoothingEnabled = false; ctx.drawImage(qrImg, x + 40, y + 100, qs, qs); ctx.imageSmoothingEnabled = true; }
+  else { ctx.fillStyle = 'rgba(255,230,190,0.6)'; ctx.font = K.font(22, 500); ctx.fillText('กำลังเปิดห้อง…', x + 205, y + 265); }
+  // code + url
+  const rx = x + 395;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(20, 500); ctx.fillText('รหัสห้อง', rx, y + 118);
+  ctx.fillStyle = K.C.gold2; ctx.font = K.font(92, 700); ctx.fillText(code, rx - 4, y + 190);
+  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(17, 400);
+  const u = joinURL().replace(/^https?:\/\//, '');
+  ctx.fillText('หรือพิมพ์ในเบราว์เซอร์มือถือ', rx, y + 258);
+  ctx.fillStyle = K.C.cream; ctx.font = K.font(u.length > 40 ? 13 : u.length > 34 ? 15 : 18, 600); ctx.fillText(u, rx, y + 286);
+  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(17, 400);
+  ['ไม่ต้องลงแอป · ไม่ต้องล็อกอิน', 'ระบบสุ่มทีมให้ หาร 4 เท่าๆ กัน', 'ลากนิ้ว = เลี้ยว · วนกลับบ้าน = ยึด'].forEach((s, i) => ctx.fillText('• ' + s, rx, y + 336 + i * 30));
+  // team columns
+  const c = teamCounts(), cw = (w - 60) / 4;
+  TEAMS.forEach((tm, k) => {
+    const cx = x + 30 + k * cw;
+    K.rr(ctx, cx + 4, y + 456, cw - 8, 160, 14); ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill(); ctx.strokeStyle = tm.color + '99'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.fillStyle = tm.color; ctx.font = K.font(20, 700); ctx.fillText(`${tm.name} ${tm.zh} · ${c[k]}`, cx + cw / 2, y + 478);
+    const names = active().filter(p => p.team === k).slice(-6);
+    ctx.font = K.font(15, 500);
+    names.forEach((p, i) => { ctx.fillStyle = p.bot ? 'rgba(255,230,190,0.5)' : K.C.cream; ctx.fillText(p.name, cx + cw / 2, y + 506 + i * 18); });
+  });
+  ctx.restore();
+}
+
+// ---------- host buttons (click on the big screen, or keys) ----------
+const btns = [];
+function drawButtons(ctx) {
+  btns.length = 0;
+  const list = phase === 'lobby' ? [['▶ เริ่มเกม (Space)', 'start', K.C.gold2], ['🎲 สุ่มทีมใหม่ (R)', 'shuffle', K.C.cream], ['+4 บอท (B)', 'bots', 'rgba(255,230,190,0.7)'], ['ลบบอท (X)', 'nobots', 'rgba(255,230,190,0.7)']]
+    : phase === 'end' ? [['↺ กลับห้องรอ (Space)', 'lobby', K.C.gold2]]
+      : [['■ จบรอบ (E)', 'stop', 'rgba(255,230,190,0.6)']];
+  let x = 150; const y = 20;
+  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  for (const [label, id, col] of list) {
+    ctx.font = K.font(18, 600); const w = ctx.measureText(label).width + 30;
+    K.rr(ctx, x, y, w, 40, 20); ctx.fillStyle = id === 'start' || id === 'lobby' ? 'rgba(200,16,46,0.9)' : 'rgba(22,4,10,0.85)'; ctx.fill();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = col; ctx.fillText(label, x + 15, y + 21);
+    btns.push({ id, x, y, w, h: 40 }); x += w + 10;
+  }
+  ctx.restore();
+}
+function act(id) {
+  if (id === 'start' && phase === 'lobby') { if (!active().length) addBots(8); startRound(); }
+  else if (id === 'shuffle' && phase === 'lobby') shuffleTeams();
+  else if (id === 'bots' && phase === 'lobby') addBots(4);
+  else if (id === 'nobots' && phase === 'lobby') { for (const p of pl) if (p.bot) p.left = true; }
+  else if (id === 'lobby' && phase === 'end') toLobby();
+  else if (id === 'stop' && (phase === 'play' || phase === 'count')) { clock = DUR + 1; if (phase === 'count') phase = 'play'; }
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); act(phase === 'lobby' ? 'start' : 'lobby'); }
+  else if (k === 'r') act('shuffle'); else if (k === 'b') act('bots'); else if (k === 'x') act('nobots'); else if (k === 'e') act('stop');
+  else if (k === 'f') document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+});
+addEventListener('click', e => {
+  const cv = document.getElementById('stage'); if (!cv) return;
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * K.W / r.width, y = (e.clientY - r.top) * K.H / r.height;
+  for (const b of btns) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) act(b.id);
+});
+
+// ---------- state to every phone, 6x a second ----------
+// run-length: letter + count ("n12p3z") -- territories are big blobs, so this is ~10x smaller
+function rle(s) { let o = ""; for (let i = 0; i < s.length;) { let j = i; while (j < s.length && s[j] === s[i]) j++; o += s[i] + (j - i > 1 ? j - i : ""); i = j; } return o; }
+function viewFor(p) {
+  const [ci, cj] = cellOf(p.x, p.y), hw = (VW - 1) / 2, hh = (VH - 1) / 2; let s = '';
+  for (let j = cj - hh; j <= cj + hh; j++) for (let i = ci - hw; i <= ci + hw; i++) {
+    if (i < 0 || j < 0 || i >= GN || j >= GN) { s += 'z'; continue; }
+    const q = idx(i, j), t = trail[q];
+    if (t && pl[t - 1]) s += t - 1 === p.id ? 'm' : 'abcd'[pl[t - 1].team];
+    else s += own[q] < 0 ? 'z' : 'nopqr'[own[q]];
+  }
+  const near = [];
+  for (const o of pl) if (o !== p && !o.left && !o.dead) {
+    const dx = (o.x - p.x) / CELL, dy = (o.y - p.y) / CELL;
+    if (Math.abs(dx) < hw + 1 && Math.abs(dy) < hh + 1) near.push([+dx.toFixed(1), +dy.toFixed(1), o.team, +o.a.toFixed(2)]);
+  }
+  return { v: rle(s), vw: VW, vh: VH, fx: +(((p.x - GX) / CELL - ci) - 0.5).toFixed(2), fy: +(((p.y - GY) / CELL - cj) - 0.5).toFixed(2), near };
+}
+setInterval(() => {
+  if (!own) return;   // board not built yet (fonts still loading)
+  const sc = scores(), pct = [0, 0, 0, 0]; sc.forEach(s => pct[s.k] = +s.pct.toFixed(1));
+  const rank = [0, 0, 0, 0]; sc.forEach((s, i) => rank[s.k] = i + 1);
+  const tl = phase === 'play' ? Math.max(0, DUR - clock) : phase === 'count' ? DUR : 0;
+  for (const p of pl) {
+    if (!p.cid || p.left) continue;
+    const m = { t: 'st', ph: phase, cd: phase === 'count' ? Math.max(0, 3 - clock) : 0, tl: Math.ceil(tl), team: p.team, name: p.name, dead: +p.dead.toFixed(1), caps: p.caps, cuts: p.cuts, trail: p.tr.length,
+      pct, rank: rank[p.team], n: humans().length, a: +p.a.toFixed(2), win: winner ? winner.k : -1 };
+    if (phase !== 'lobby') Object.assign(m, viewFor(p)); else m.tc = teamCounts();
+    net.send(p.cid, m);
+  }
+}, 200);
+
+window.__stat = () => !own ? "loading" : `${phase} room=${code} net=${net.status} humans=${humans().length} conns=${net.count} ` + scores().map(s => s.name + ':' + s.pct.toFixed(1)).join(' ');
+window.__act = act;
+K.run(G);
+</script></body></html>

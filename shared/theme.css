@@ -1,0 +1,10 @@
+@font-face{font-family:'Mitr';src:url('Mitr-Regular.ttf');font-weight:400}
+@font-face{font-family:'Mitr';src:url('Mitr-Medium.ttf');font-weight:500}
+@font-face{font-family:'Mitr';src:url('Mitr-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Mitr';src:url('Mitr-Bold.ttf');font-weight:700}
+html,body{margin:0;height:100%;background:#120204;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center;font-family:'Mitr','Leelawadee UI',sans-serif}
+canvas#stage{display:block;max-width:100vw;max-height:100vh;width:auto;height:auto;aspect-ratio:16/9}
+#back{position:fixed;left:12px;top:10px;z-index:5;color:#F2B705;font:500 14px 'Mitr',sans-serif;text-decoration:none;
+  background:rgba(26,5,8,.7);border:1px solid #F2B70566;border-radius:20px;padding:4px 14px;opacity:.35;transition:.2s}
+#back:hover{opacity:1}

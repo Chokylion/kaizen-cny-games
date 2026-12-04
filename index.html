@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kaizen 2027 · 新春 Minigames</title>
+<style>
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Regular.ttf');font-weight:400}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Medium.ttf');font-weight:500}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Bold.ttf');font-weight:700}
+:root{--red:#C8102E;--gold:#F2B705;--gold2:#FFD86B;--cream:#FFF4D6;--ink:#16040a}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Mitr','Leelawadee UI',sans-serif;color:var(--cream);background:#2a050b;
+  background-image:radial-gradient(circle at 50% -10%,#9a1224 0,#4a0710 45%,#1a0307 100%);min-height:100vh}
+.fret{position:fixed;inset:0;pointer-events:none;opacity:.07;background-image:
+  linear-gradient(var(--gold) 2px,transparent 2px),linear-gradient(90deg,var(--gold) 2px,transparent 2px);background-size:54px 54px}
+header{text-align:center;padding:56px 20px 18px;position:relative}
+header .pill{display:inline-block;border:1px solid #F2B70588;border-radius:30px;padding:5px 18px;color:var(--gold2);font-size:15px;letter-spacing:1px}
+h1{font-size:64px;margin:14px 0 6px;color:var(--gold2);text-shadow:0 0 30px #ffb40080;font-weight:700;line-height:1.1}
+h1 small{display:block;font-size:26px;color:var(--cream);font-weight:400;text-shadow:none;margin-top:8px}
+.lanterns{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:0 6%}
+.lan{width:54px;height:66px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff7b5c,#C8102E 60%,#7a0716);box-shadow:0 0 40px #ff5a2a88;
+  position:relative;top:24px;animation:sway 3s ease-in-out infinite;display:flex;align-items:center;justify-content:center;color:var(--gold2);font-weight:700;font-size:26px}
+.lan::before{content:'';position:absolute;top:-28px;left:50%;width:2px;height:28px;background:#a87c12}
+.lan:nth-child(2){animation-delay:-1s}.lan:nth-child(3){animation-delay:-2s}
+@keyframes sway{50%{transform:rotate(6deg)}}
+.badges{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:22px 0 0}
+.badge{background:#24070dcc;border:1px solid #F2B70566;border-radius:14px;padding:10px 18px;font-size:16px}
+.badge b{color:var(--gold2);font-size:20px;margin-right:6px}
+main{max-width:1280px;margin:0 auto;padding:20px 24px 60px;position:relative}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(580px,1fr));gap:26px;margin-top:26px}
+.card{background:linear-gradient(180deg,#2a080e,#1a0509);border:1px solid #F2B70555;border-radius:22px;overflow:hidden;
+  box-shadow:0 20px 50px #0008;transition:.25s;text-decoration:none;color:inherit;display:block}
+.card:hover{transform:translateY(-6px);border-color:var(--gold);box-shadow:0 26px 60px #000a,0 0 40px #F2B70533}
+.card img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;border-bottom:3px solid var(--gold)}
+.body{padding:18px 22px 22px}
+.top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.num{color:var(--ink);background:var(--gold);border-radius:10px;padding:1px 10px;font-weight:700}
+.card h2{margin:0;font-size:30px;color:var(--gold2)}
+.zh{color:#ffb4a0;font-size:18px}
+.genre{margin-left:auto;font-size:14px;color:#ffd0d4;border:1px solid #ff4d5e88;border-radius:20px;padding:2px 12px}
+.card p{margin:10px 0 0;font-size:17px;line-height:1.55;color:#ffe9cf}
+.card .kz{color:#9CF0FF}
+.go{margin-top:14px;display:inline-block;background:var(--red);color:#fff;border-radius:30px;padding:8px 22px;font-weight:600}
+section.info{margin-top:44px;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:22px}
+.box{background:#24070dcc;border:1px solid #F2B70555;border-radius:20px;padding:22px 26px}
+.box h3{margin:0 0 10px;color:var(--gold2);font-size:24px}
+.box li{margin:6px 0;line-height:1.55;font-size:16.5px}
+.note{margin-top:30px;text-align:center;color:#ffd0a8aa;font-size:15px}
+</style></head><body>
+<div class="fret"></div>
+<header>
+  <div class="lanterns"><div class="lan">福</div><div class="lan">春</div></div>
+  <span class="pill">KAIZEN 2027 · 新春快乐 · CHINESE NEW YEAR × WAFER</span>
+  <h1>5 มินิเกม ปีใหม่จีน<small>เล่นพร้อมกัน 60 คน · มือถือเป็นจอย · จอใหญ่เป็นจอ Admin เห็นทุกคน</small></h1>
+  <div class="badges">
+    <div class="badge"><b>60</b>ผู้เล่นต่อรอบ</div>
+    <div class="badge"><b>2–3</b>นาทีต่อเกม</div>
+    <div class="badge"><b>0 ฿</b>ทำฟรี เล่นฟรี</div>
+    <div class="badge"><b>QR</b>สแกนเข้าเล่น ไม่ต้องลงแอป</div>
+  </div>
+  <p style="margin-top:22px"><a href="admin.html" style="color:#16040a;background:#F2B705;border-radius:30px;padding:10px 26px;font-weight:700;text-decoration:none;font-size:18px">👁 เปิดจอ Admin รวม · ดูทุกสนามพร้อมกัน</a></p>
+</header>
+<main>
+  <a href="yield-online.html" style="display:flex;align-items:center;gap:22px;text-decoration:none;color:inherit;background:linear-gradient(90deg,#C8102E,#7a0716);border:2px solid #F2B705;border-radius:22px;padding:18px 26px;box-shadow:0 16px 40px #0009">
+    <span style="font-size:46px">🧨</span>
+    <span style="flex:1"><b style="font-size:26px;color:#FFD86B">เล่นจริงออนไลน์ได้แล้ว · Firecracker Yield</b><br>
+    <span style="font-size:16.5px;color:#ffe9cf">เปิดหน้านี้บนโน้ตบุ๊กที่ต่อจอใหญ่ → ทุกคนสแกน QR ด้วยมือถือ → ระบบสุ่มทีมให้หาร 4 → กดเริ่ม · ไม่ต้องลงแอป ไม่ต้องล็อกอิน · ฟรี</span></span>
+    <span style="background:#F2B705;color:#16040a;border-radius:30px;padding:10px 24px;font-weight:700;font-size:18px;white-space:nowrap">เปิดจอใหญ่ →</span></a>
+  <div class="grid">
+    <a class="card" href="1-wafer-dragon.html"><img src="shots/1-wafer-dragon_t60.png" alt="">
+      <div class="body"><div class="top"><span class="num">1</span><h2>Wafer Dragon</h2><span class="zh">晶圆龙</span><span class="genre">แนว slither.io · ปาดกันเอง</span></div>
+      <p>ทุกคนเป็นมังกรเชิดที่ตัวต่อจากเกล็ดเวเฟอร์ กินชิปทองให้ตัวยาว แล้ว<b>ปาดหน้า</b>ให้คนอื่นเอาหัวมาชนตัวเรา คนโดนปาดแตกเป็นชิปทองให้คนอื่นเก็บ ขอบ wafer บีบเข้ามาเรื่อยๆ</p>
+      <p class="kz">จอ Admin: ฟีดบอกทุกครั้งว่า "ใครปาดหน้าใคร" · ตารางความยาว + จำนวนครั้งที่ปาด</p>
+      <span class="go">เปิดเดโม →</span></div></a>
+    <a class="card" href="2-wafer-eater.html"><img src="shots/2-wafer-eater_t60.png" alt="">
+      <div class="body"><div class="top"><span class="num">2</span><h2>Wafer Eater</h2><span class="zh">吃晶圆</span><span class="genre">แนว agar.io</span></div>
+      <p>ทุกคนเป็น<b>แผ่นเวเฟอร์</b> กิน Muda 7 อย่างกับเหรียญทองเพื่อให้ตัวโต ใหญ่กว่า 15% ก็กินคนอื่นได้ อั่งเปาที่ลอยอยู่ให้ +40 วงทองปลอดภัยหดลงและย้ายที่ ใครอยู่นอกวงจะละลาย</p>
+      <p class="kz">สาย Kaizen: ตัวนับรวมว่าทั้งห้องกำจัด Muda ไปแล้วกี่ชิ้น</p>
+      <span class="go">เปิดเดโม →</span></div></a>
+    <a class="card" href="3-cleanroom-sumo.html"><img src="shots/3-cleanroom-sumo_t100.png" alt="">
+      <div class="body"><div class="top"><span class="num">3</span><h2>Cleanroom Sumo</h2><span class="zh">无尘室相扑</span><span class="genre">ผลักตกเวที · ปุ่มเดียว</span></div>
+      <p>ทุกคนใส่ชุดคลีนรูมยืนบนพื้นยก (raised floor) มีปุ่มเดียวคือ <b>พุ่งชน</b> เพื่อผลักคนอื่นตกลงใต้พื้น พื้นกระพริบแดงแล้วร่วงทีละแผ่น คนสุดท้ายที่ยังยืนอยู่ชนะ</p>
+      <p class="kz">เล่นง่ายที่สุด ใครก็เล่นเป็น · จอใหญ่เห็นทุกคนพร้อมชื่อ ว่าใครผลักใครตก</p>
+      <span class="go">เปิดเดโม →</span></div></a>
+    <a class="card" href="4-firecracker-yield.html"><img src="shots/4-firecracker-yield_t70.png" alt="">
+      <div class="body"><div class="top"><span class="num">4</span><h2>Firecracker Yield</h2><span class="zh">鞭炮良率</span><span class="genre">แนว paper.io · 4 ทีม</span></div>
+      <p>4 ทีม ทีมละ 15 คน (มังกร · ทอง · หยก · คราม) วิ่งเป็นประทัดออกจากสีทีม วนกลับบ้านเพื่อยึด die ข้างใน ถ้าชนหางศัตรูจะตัดหางเขาทิ้ง ขอบ wafer (edge exclusion) ค่อยๆ หายไป</p>
+      <p class="kz">คะแนนคือ <b>% Yield</b> ของทีม ใช้แบ่งทีมตามแผนกหรือกะได้ เชียร์กันทั้งห้อง</p>
+      <span class="go">เปิดเดโม →</span></div></a>
+    <a class="card" href="5-nian-watching.html"><img src="shots/5-nian-watching_t80.png" alt="">
+      <div class="body"><div class="top"><span class="num">5</span><h2>Nian Is Watching</h2><span class="zh">年兽来了</span><span class="genre">แนวเอ๊ะ…หยุด! · เกมปิดท้าย</span></div>
+      <p>วิ่งไปตามไลน์ผลิต WAFER IN → PROBE → … → SHIP ให้ <b>กดค้างเพื่อวิ่ง</b> พอตัวเหนียนหันมามองต้องหยุดนิ่ง ใครขยับจะโดน <b>ANDON</b> ตกรอบ ไลน์แคบลงเรื่อยๆ และมีกล่อง FOUP มาขวางทาง</p>
+      <p class="kz">สอนเรื่อง Andon (หยุดไลน์เมื่อเจอปัญหา) และลำดับขั้นตอนการผลิตไปในตัว</p>
+      <span class="go">เปิดเดโม →</span></div></a>
+  </div>
+
+  <section class="info">
+    <div class="box"><h3>👁 ทุกเกม = จอ Admin</h3><ul>
+      <li>ด้านซ้ายแสดงทั้งสนาม เห็นทุกคนพร้อมชื่อ</li>
+      <li>ด้านขวาแสดงเวลา คนที่เหลือ และแถบว่าสนามบีบไปแค่ไหนแล้ว</li>
+      <li>ตารางอันดับสด และฟีด "ใครทำอะไร" เช่น ใครปาด ใครกิน ใครผลัก ใครโดน ANDON</li>
+      <li>มุมล่างซ้ายเป็นตัวอย่างหน้าจอมือถือของผู้เล่น</li></ul></div>
+    <div class="box"><h3>💸 ทำฟรี · เล่นฟรี</h3><ul>
+      <li>เล่นในเบราว์เซอร์มือถือ สแกน QR ใส่ชื่อเล่นแล้วเข้าเล่นได้เลย ไม่ต้องลงแอป ไม่ต้องล็อกอิน</li>
+      <li>เป็นไฟล์เว็บล้วน ฝากบน Vercel / GitHub Pages ได้ฟรี</li>
+      <li>เครื่องโน้ตบุ๊กที่ต่อโปรเจกเตอร์ทำหน้าที่เป็นเซิร์ฟเวอร์ มือถือส่งแค่ทิศทางกับการกดปุ่ม</li>
+      <li>ระบบส่งข้อมูลมีตัวเลือกฟรี เช่น WebRTC/PeerJS หรือ Supabase แผนฟรี ต้องทดสอบโหลด 60 คนก่อนใช้งานจริง</li></ul></div>
+    <div class="box"><h3>🎉 ลำดับในงานที่แนะนำ</h3><ul>
+      <li><b>อุ่นเครื่อง:</b> Cleanroom Sumo (ง่ายสุด)</li>
+      <li><b>แข่งเดี่ยว:</b> Wafer Dragon / Wafer Eater</li>
+      <li><b>แข่งทีม:</b> Firecracker Yield (แบ่งตามแผนก)</li>
+      <li><b>ปิดท้าย:</b> Nian Is Watching ลุ้นกันทั้งห้อง แล้วแจกอั่งเปาผู้ชนะ</li></ul></div>
+  </section>
+  <p class="note">⚠ นี่คือเดโมภาพ ตอนนี้บอท 60 ตัวเล่นเองอัตโนมัติ ยังไม่มีระบบให้มือถือเข้าเล่นจริง · เปิดไฟล์ในเครื่องได้โดยไม่ต้องต่อเน็ต</p>
+</main>
+</body></html>

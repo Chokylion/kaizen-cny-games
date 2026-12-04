@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Firecracker Yield · 鞭炮良率</title>
+<link rel="stylesheet" href="shared/theme.css"></head><body>
+<script src="shared/theme.js"></script>
+<script>
+// FIRECRACKER YIELD — paper.io-style, 4 teams x 15. Leave your colour, draw a loop, come home:
+// every die inside the loop becomes your team's. Cross an enemy's trail = cut them (they respawn).
+// The wafer edge exclusion grows. Team score = % Yield of the living wafer.
+const CX = 700, CY = 520, R0 = 470, R1 = 230, CELL = 12, GN = 80, GX = CX - GN * CELL / 2, GY = CY - GN * CELL / 2;
+const TEAMS = [
+  { name: 'ทีมมังกร', zh: '龙', color: '#FF4D5E', rgb: [255, 77, 94] },
+  { name: 'ทีมทอง', zh: '金', color: '#F7C431', rgb: [247, 196, 49] },
+  { name: 'ทีมหยก', zh: '玉', color: '#25D199', rgb: [37, 209, 153] },
+  { name: 'ทีมคราม', zh: '蓝', color: '#55A8FF', rgb: [85, 168, 255] },
+];
+let own, trail, pl, R, done, off, offCtx, img, gridLines;
+const idx = (i, j) => j * GN + i;
+const cellOf = (x, y) => [Math.floor((x - GX) / CELL), Math.floor((y - GY) / CELL)];
+const cellC = (i, j) => [GX + i * CELL + CELL / 2, GY + j * CELL + CELL / 2];
+const G = {
+  duration: 160,
+  init() {
+    own = new Int8Array(GN * GN); trail = new Int16Array(GN * GN); R = R0; done = false; pl = [];
+    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const [x, y] = cellC(i, j); own[idx(i, j)] = Math.hypot(x - CX, y - CY) < R0 ? 0 : -1; }
+    TEAMS.forEach((tm, k) => {
+      const a = k * Math.PI / 2 + Math.PI / 4; tm.bx = CX + Math.cos(a) * 190; tm.by = CY + Math.sin(a) * 190; tm.caps = 0;
+      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const [x, y] = cellC(i, j); if (Math.hypot(x - tm.bx, y - tm.by) < 62) own[idx(i, j)] = k + 1; }
+    });
+    for (let n = 0; n < 60; n++) {
+      const k = n % 4, tm = TEAMS[k], a = K.rand() * 6.283, d = K.rand() * 45;
+      pl.push({ id: n, name: K.NAMES[n], team: k, x: tm.bx + Math.cos(a) * d, y: tm.by + Math.sin(a) * d, a: K.rand() * 6.283, dead: 0,
+        tr: [], wps: [], caps: 0, cuts: 0, best: 0, think: 0 });
+    }
+    off = document.createElement('canvas'); off.width = GN; off.height = GN; offCtx = off.getContext('2d'); img = offCtx.createImageData(GN, GN);
+    gridLines = document.createElement('canvas'); gridLines.width = GN * CELL; gridLines.height = GN * CELL;
+    const g = gridLines.getContext('2d'); g.strokeStyle = 'rgba(10,0,20,0.35)'; g.lineWidth = 1;
+    for (let i = 0; i <= GN; i++) { g.beginPath(); g.moveTo(i * CELL + 0.5, 0); g.lineTo(i * CELL + 0.5, GN * CELL); g.moveTo(0, i * CELL + 0.5); g.lineTo(GN * CELL, i * CELL + 0.5); g.stroke(); }
+  },
+  update(dt) {
+    const t = K.t;
+    const nr = t < 30 ? R0 : K.lerp(R0, R1, K.clamp((t - 30) / 115, 0, 1));
+    if (nr < R - 1) {
+      R = nr;
+      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const q = idx(i, j); if (own[q] >= 0) { const [x, y] = cellC(i, j); if (Math.hypot(x - CX, y - CY) > R) { own[q] = -1; trail[q] = 0; } } }
+    }
+    if (Math.abs(t - 30) < dt / 2) K.log([['⚠ ', '#ff6b6b'], ['Edge exclusion ขยาย! ', '#ff6b6b'], 'die ขอบ wafer เริ่มหาย']);
+    for (const p of pl) {
+      if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) respawn(p); continue; }
+      if (t < 3) continue;
+      brain(p, dt);
+      const sp = 78;
+      p.x += Math.cos(p.a) * sp * dt; p.y += Math.sin(p.a) * sp * dt;
+      const [i, j] = cellOf(p.x, p.y);
+      if (i < 0 || j < 0 || i >= GN || j >= GN || own[idx(i, j)] < 0) { kill(p, null); continue; }
+      const q = idx(i, j), mine = own[q] === p.team + 1;
+      if (trail[q] && trail[q] - 1 !== p.id) {
+        const v = pl[trail[q] - 1];
+        if (v.team !== p.team && !v.dead) { p.cuts++; kill(v, p); }
+      }
+      if (mine) { if (p.tr.length) capture(p); }
+      else if (!trail[q]) { trail[q] = p.id + 1; p.tr.push(q); }
+    }
+    if (!done && t > this.duration) {
+      done = true; const w = scores()[0];
+      K.log([['🏆 ', K.C.gold2], [w.name, w.color], [` ชนะ! Yield ${w.pct.toFixed(1)}%`, K.C.gold2]]);
+      const tm = TEAMS[w.k]; K.burst(tm.bx, tm.by, K.C.gold2, 90, 360, 1.8);
+    }
+  },
+  draw(ctx) {
+    K.drawBg(ctx);
+    K.wafer(ctx, CX, CY, R0, { dies: 2, base: '#262b48', light: '#4d5a85', dark: '#0f1226', glow: 'rgba(255,190,60,0.35)', glowBlur: 50, rimW: 4, sheen: 0.4 + K.t * 0.03, gridColor: 'rgba(0,0,0,0)' });
+    const d = img.data, pulse = 0.5 + 0.5 * Math.sin(K.t * 6);
+    for (let q = 0; q < GN * GN; q++) {
+      const o = own[q], k = q * 4;
+      if (o > 0) { const c = TEAMS[o - 1].rgb, sh = ((q % GN) + ((q / GN) | 0)) % 2 ? 1 : 0.9; d[k] = c[0] * sh; d[k + 1] = c[1] * sh; d[k + 2] = c[2] * sh; d[k + 3] = 255; }
+      else if (o < 0) { d[k] = 40; d[k + 1] = 0; d[k + 2] = 10; d[k + 3] = 0; }
+      else { d[k] = 0; d[k + 1] = 0; d[k + 2] = 0; d[k + 3] = 0; }
+      if (trail[q]) { const c = TEAMS[pl[trail[q] - 1].team].rgb; d[k] = c[0] * 0.6 + 100; d[k + 1] = c[1] * 0.6 + 100; d[k + 2] = c[2] * 0.6 + 100; d[k + 3] = 120 + 100 * pulse; }
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.save(); ctx.beginPath(); ctx.arc(CX, CY, R0, 0, 6.283); ctx.clip();
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(off, GX, GY, GN * CELL, GN * CELL); ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(gridLines, GX, GY);
+    // edge exclusion
+    ctx.beginPath(); ctx.arc(CX, CY, R0 + 2, 0, 6.283); ctx.arc(CX, CY, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(50,0,10,0.78)'; ctx.fill();
+    ctx.restore();
+    if (R < R0 - 1) { ctx.save(); ctx.setLineDash([16, 10]); ctx.lineDashOffset = -K.t * 40; ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 4; ctx.shadowColor = '#ff4d5e'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(CX, CY, R, 0, 6.283); ctx.stroke(); ctx.restore(); }
+    // team bases
+    TEAMS.forEach(tm => { if (Math.hypot(tm.bx - CX, tm.by - CY) < R) { ctx.font = K.font(40, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(30,0,8,0.35)'; ctx.fillText(tm.zh, tm.bx, tm.by); } });
+    for (const p of pl) if (!p.dead) drawPlayer(ctx, p);
+    for (const p of pl) if (!p.dead) K.label(ctx, p.x, p.y - 20, p.name, TEAMS[p.team].color, 12);
+    K.phone(ctx, 26, 640, 190, 360, phoneUI);
+    K.howto(ctx, 'ลากนิ้วออกจากสีทีม · วนกลับบ้าน = ยึด die ข้างใน · ชนหางศัตรู = ตัดทิ้ง · ขอบ wafer หายเรื่อยๆ');
+  },
+  overlay(ctx) {
+    const t = K.t;
+    if (t < 3) big(ctx, ['3', '2', '1'][Math.floor(t)], 1 - (t % 1));
+    else if (t < 4) big(ctx, 'จุดประทัด! 点炮', 1 - (t - 3), K.C.gold2, 90);
+    if (done) { const w = scores()[0]; big(ctx, `🏆 ${w.name} ชนะ ${w.pct.toFixed(1)}%`, 1, w.color, 64); }
+  },
+  info() {
+    const sc = scores(), top = [...pl].sort((a, b) => b.caps - a.caps).slice(0, 4);
+    const board = sc.map(s => ({ name: `${s.name} ${s.zh}`, color: s.color, val: s.pct.toFixed(1) + '%' }))
+      .concat(top.map(p => ({ name: p.name, color: TEAMS[p.team].color, val: '+' + p.caps, tag: TEAMS[p.team].name, tagC: TEAMS[p.team].color, dead: p.dead > 0 })));
+    return {
+      title: 'Firecracker Yield', sub: '鞭炮良率 · 4 ทีมแย่ง die บน wafer',
+      stats: [{ k: 'เวลาเหลือ', v: K.fmt(this.duration - K.t) }, { k: 'นำอยู่', v: sc[0].name.replace('ทีม', ''), c: sc[0].color }, { k: 'Yield ทีมนำ', v: sc[0].pct.toFixed(0) + '%', c: sc[0].color }],
+      zone: (R0 - R) / (R0 - R1), zoneLabel: 'Edge exclusion ขยาย',
+      boardTitle: '% Yield ทีม · คนยึดเก่ง', boardUnit: 'yield / die', board, boardRows: 8,
+    };
+  },
+};
+function scores() {
+  const c = [0, 0, 0, 0]; let live = 0;
+  for (let q = 0; q < GN * GN; q++) { if (own[q] >= 0) live++; if (own[q] > 0) c[own[q] - 1]++; }
+  return TEAMS.map((tm, k) => ({ k, name: tm.name, zh: tm.zh, color: tm.color, pct: c[k] / Math.max(1, live) * 100 })).sort((a, b) => b.pct - a.pct);
+}
+function capture(p) {
+  const team = p.team + 1;
+  for (const q of p.tr) { if (own[q] >= 0) own[q] = team; trail[q] = 0; }
+  // flood from the grid border through non-team cells; anything unreached is enclosed
+  const seen = new Uint8Array(GN * GN), st = [];
+  for (let i = 0; i < GN; i++) for (const q of [idx(i, 0), idx(i, GN - 1), idx(0, i), idx(GN - 1, i)]) if (!seen[q] && own[q] !== team) { seen[q] = 1; st.push(q); }
+  while (st.length) {
+    const q = st.pop(), i = q % GN, j = (q / GN) | 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
+      const n = idx(ni, nj); if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); }
+    }
+  }
+  let gained = 0;
+  for (let q = 0; q < GN * GN; q++) if (!seen[q] && own[q] >= 0 && own[q] !== team) { own[q] = team; gained++; if (trail[q]) { const v = pl[trail[q] - 1]; if (v.team !== p.team && !v.dead) kill(v, p); } }
+  gained += p.tr.length;
+  p.caps += gained; TEAMS[p.team].caps += gained; p.tr = []; p.wps = [];
+  if (gained > 12) {
+    firework(p.x, p.y, TEAMS[p.team].color);
+    K.pop(p.x, p.y - 26, `+${gained} die`, TEAMS[p.team].color, 24);
+    K.log([[p.name, TEAMS[p.team].color], [' ยึด ', 'rgba(255,230,190,0.8)', 400], [`+${gained} die`, K.C.gold2], [`  ให้${TEAMS[p.team].name}`, 'rgba(255,230,190,0.6)', 400]]);
+  }
+}
+function firework(x, y, color) {
+  K.burst(x, y, color, 34, 260, 1.1); K.burst(x, y, K.C.gold2, 20, 200, 0.9); K.burst(x, y, '#fff', 8, 120, 0.5);
+}
+function kill(v, by) {
+  for (const q of v.tr) trail[q] = 0; v.tr = []; v.wps = [];
+  v.dead = 3; K.burst(v.x, v.y, TEAMS[v.team].color, 18, 180); K.burst(v.x, v.y, '#fff', 8, 120);
+  if (by) { K.log([[by.name, TEAMS[by.team].color], [' ตัดหาง ', '#ff9aa5', 500], [v.name, TEAMS[v.team].color], ['  ปัง!', 'rgba(255,230,190,0.6)', 400]]); K.pop(v.x, v.y - 22, 'ปัง!', '#fff', 28); }
+  else { K.log([[v.name, TEAMS[v.team].color], [' หลุดขอบ wafer', 'rgba(255,230,190,0.75)', 400]]); }
+}
+function respawn(p) {
+  const tm = TEAMS[p.team];
+  // respawn on a random cell that the team still owns (or near base)
+  const cells = []; for (let q = 0; q < GN * GN; q += 7) if (own[q] === p.team + 1) cells.push(q);
+  if (cells.length) { const q = K.pick(cells); [p.x, p.y] = cellC(q % GN, (q / GN) | 0); }
+  else { p.x = CX + (tm.bx - CX) * 0.4; p.y = CY + (tm.by - CY) * 0.4; }
+  p.dead = 0; p.tr = []; p.wps = [];
+}
+function brain(p, dt) {
+  const [i, j] = cellOf(p.x, p.y), inside = own[idx(i, j)] === p.team + 1;
+  // hunt an enemy trail close by
+  p.think -= dt;
+  if (p.think <= 0) {
+    p.think = 0.25;
+    let best = null, bd = 55;
+    for (const o of pl) if (!o.dead && o.team !== p.team && o.tr.length > 6 && K.rand() < 0.5) {
+      for (let k = 0; k < o.tr.length; k += 3) { const [x, y] = cellC(o.tr[k] % GN, (o.tr[k] / GN) | 0), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = [x, y]; } }
+    }
+    p.hunt = best;
+  }
+  // in danger: an enemy close to my trail -> go home
+  if (p.tr.length > 4) for (const o of pl) if (!o.dead && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 55 && K.rand() < 0.05) p.wps = [];
+  let tx, ty;
+  if (p.hunt && p.tr.length < 30) [tx, ty] = p.hunt;
+  else {
+    if (!p.wps.length) {
+      if (inside) {
+        const a = K.rand() * 6.283, L = K.r(50, 150) * (p.team % 2 ? 1 : 1.1), W = K.r(40, 120) * (K.rand() < 0.5 ? 1 : -1);
+        const dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+        // bias the loop toward the centre and away from the shrinking edge
+        const toC = Math.hypot(p.x - CX, p.y - CY) > R * 0.6 ? Math.atan2(CY - p.y, CX - p.x) : a;
+        const ax = Math.cos(toC) * 0.7 + dx * 0.3, ay = Math.sin(toC) * 0.7 + dy * 0.3;
+        p.wps = [[p.x + ax * L, p.y + ay * L], [p.x + ax * L + nx * W, p.y + ay * L + ny * W], [p.x + nx * W, p.y + ny * W], [p.x - ax * 15, p.y - ay * 15]];
+      } else {
+        // head to the nearest own cell
+        let best = null, bd = 1e9;
+        for (let q = 0; q < GN * GN; q += 3) if (own[q] === p.team + 1) { const [x, y] = cellC(q % GN, (q / GN) | 0), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = [x, y]; } }
+        p.wps = [best || [CX, CY]];
+      }
+    }
+    [tx, ty] = p.wps[0];
+    if (Math.hypot(tx - p.x, ty - p.y) < 10) p.wps.shift();
+  }
+  // keep inside the living wafer
+  if (Math.hypot(p.x - CX, p.y - CY) > R - 30) { tx = CX; ty = CY; p.wps = []; }
+  const want = Math.atan2(ty - p.y, tx - p.x);
+  const d = ((want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = 5 * dt;
+  p.a += K.clamp(d, -tr, tr);
+}
+function drawPlayer(ctx, p) {
+  const c = TEAMS[p.team].color;
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a + Math.PI / 2);
+  // firecracker body
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; K.rr(ctx, -6, -9, 14, 22, 4); ctx.fill();
+  K.rr(ctx, -7, -11, 14, 22, 4); ctx.fillStyle = '#e8283f'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c; ctx.stroke();
+  ctx.fillStyle = K.C.gold2; ctx.fillRect(-7, -3, 14, 3); ctx.fillRect(-7, 4, 14, 2);
+  ctx.restore();
+  // spark on the fuse (back of the head)
+  const bx = p.x - Math.cos(p.a) * 13, by = p.y - Math.sin(p.a) * 13, f = Math.sin(K.t * 30 + p.id) * 2;
+  ctx.fillStyle = '#fff6c4'; ctx.beginPath(); ctx.arc(bx, by, 2.6 + f * 0.4, 0, 6.283); ctx.fill();
+  if (K.rand() < 0.3) K.parts.push({ x: bx, y: by, vx: K.r(-30, 30), vy: K.r(-30, 30), life: 0.25, max: 0.25, color: K.C.gold2, sz: 2 });
+}
+function big(ctx, txt, a, color = K.C.gold2, size = 120) {
+  ctx.save(); ctx.globalAlpha = K.clamp(a, 0, 1); ctx.font = K.font(size, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10; ctx.strokeStyle = '#2a0308'; ctx.strokeText(txt, CX, CY - 140);
+  ctx.shadowColor = color; ctx.shadowBlur = 30; ctx.fillStyle = color; ctx.fillText(txt, CX, CY - 140); ctx.restore();
+}
+function phoneUI(ctx, w, h) {
+  const me = pl.filter(p => !p.dead).sort((a, b) => b.caps - a.caps)[1] || pl[0], tm = TEAMS[me.team];
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = K.C.gold2; ctx.font = K.font(13, 500); ctx.fillText('鞭炮良率 YIELD', w / 2, 34);
+  K.rr(ctx, 14, 52, w - 28, 44, 12); ctx.fillStyle = tm.color; ctx.fill();
+  ctx.fillStyle = '#2a0308'; ctx.font = K.font(18, 700); ctx.fillText(`${tm.name} ${tm.zh}`, w / 2, 75);
+  ctx.fillStyle = K.C.cream; ctx.font = K.font(17, 600); ctx.fillText('คุณ: ' + me.name, w / 2, 120);
+  ctx.font = K.font(13, 400); ctx.fillStyle = 'rgba(255,230,190,0.8)'; ctx.fillText(`ยึดแล้ว ${me.caps} die · ตัด ${me.cuts}`, w / 2, 142);
+  const jx = w / 2, jy = 236, a = K.t * 1.1;
+  ctx.beginPath(); ctx.arc(jx, jy, 54, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill(); ctx.strokeStyle = 'rgba(242,183,5,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(jx + Math.cos(a) * 26, jy + Math.sin(a) * 26, 22, 0, 6.283); ctx.fillStyle = tm.color; ctx.fill();
+  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(12, 400); ctx.fillText('ลากนิ้วเพื่อเลี้ยว', w / 2, h - 24);
+}
+window.__stat = () => scores().map(s => s.name + ':' + s.pct.toFixed(1)).join(' ') + ' dead=' + pl.filter(p => p.dead > 0).length;
+K.run(G);
+</script></body></html>

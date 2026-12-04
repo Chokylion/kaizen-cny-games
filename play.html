@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#5a0814">
+<title>เข้าเล่น · Firecracker Yield 鞭炮良率</title>
+<style>
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Regular.ttf');font-weight:400}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Bold.ttf');font-weight:700}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:linear-gradient(180deg,#5a0814,#22030a);color:#FFF4D6;font-family:'Mitr','Leelawadee UI',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;padding:calc(18px + env(safe-area-inset-top)) 20px 20px}
+.scr.on{display:flex}
+h1{margin:8px 0 2px;color:#FFD86B;font-size:30px;text-align:center}
+.zh{color:#F2B705;opacity:.85;font-size:16px;margin-bottom:18px}
+label{align-self:stretch;font-size:15px;opacity:.8;margin:10px 0 4px}
+input{width:100%;font:600 22px 'Mitr',sans-serif;padding:12px 16px;border-radius:14px;border:2px solid #F2B70588;background:#1a0509;color:#FFF4D6;outline:none;touch-action:auto;user-select:text;-webkit-user-select:text}
+input#code{text-transform:uppercase;letter-spacing:8px;text-align:center}
+button{margin-top:22px;width:100%;font:700 24px 'Mitr',sans-serif;padding:16px;border-radius:18px;border:0;background:linear-gradient(180deg,#ff4d5e,#C8102E);color:#fff;box-shadow:0 6px 0 #6d0616}
+button:active{transform:translateY(4px);box-shadow:0 2px 0 #6d0616}
+.msg{margin-top:14px;min-height:22px;font-size:15px;color:#ffd0a8;text-align:center}
+.team{margin-top:20px;width:100%;border-radius:24px;padding:26px 10px;text-align:center;color:#2a0308}
+.team b{display:block;font-size:42px}.team span{font-size:18px}
+.big{font-size:18px;text-align:center;margin-top:18px;opacity:.9;line-height:1.6}
+.bars{width:100%;margin-top:18px}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px}.bar i{display:block;height:14px;border-radius:7px}
+#game{padding:0}
+#hud{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 14px 8px;display:flex;align-items:center;gap:10px;z-index:2}
+#hud .tm{padding:5px 12px;border-radius:12px;font-weight:700;color:#2a0308}
+#hud .t{margin-left:auto;font-weight:700;font-size:22px;color:#FFD86B}
+#hud .me{font-size:14px;opacity:.85}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#over{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:#1a0509cc;z-index:3;text-align:center;font-size:20px}
+#over b{font-size:40px;color:#FFD86B}
+.net{position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));font-size:12px;opacity:.6;z-index:4}
+</style></head><body>
+
+<div class="scr on" id="s-join">
+  <h1>🧨 Firecracker Yield</h1><div class="zh">鞭炮良率 · Kaizen 2027 新春</div>
+  <label>ชื่อเล่นของคุณ</label><input id="name" maxlength="14" placeholder="เช่น ต้น" autocomplete="off">
+  <label>รหัสห้อง (ดูบนจอใหญ่)</label><input id="code" maxlength="4" placeholder="ABCD" autocomplete="off">
+  <button id="go">เข้าเล่น 进入</button>
+  <div class="msg" id="jmsg"></div>
+</div>
+
+<div class="scr" id="s-lobby">
+  <h1>เข้าห้องแล้ว!</h1><div class="zh" id="lname"></div>
+  <div class="team" id="lteam"><span>คุณอยู่</span><b>…</b><span>หาตัวเองบนจอใหญ่ (ชื่อคุณตัวใหญ่)</span></div>
+  <div class="big">รอ host กดเริ่มเกม…<br><small id="lcount"></small></div>
+  <div class="big" style="font-size:15px;opacity:.75">วิธีเล่น: ลากนิ้วบนจอเพื่อเลี้ยว<br>ออกจากสีทีม → วนกลับบ้าน = ยึด die ข้างใน<br>ชนหางศัตรู = ตัดทิ้ง · อย่าให้ใครชนหางเรา!</div>
+</div>
+
+<div class="scr" id="game">
+  <div id="hud"><span class="tm" id="htm">ทีม</span><span class="me" id="hme"></span><span class="t" id="ht">0:00</span></div>
+  <canvas id="cv"></canvas>
+  <div id="over"></div>
+</div>
+
+<div class="scr" id="s-end">
+  <h1 id="ewin">🏆</h1><div class="zh">จบรอบ · 收工</div>
+  <div class="team" id="eteam"><span>ทีมคุณ</span><b>…</b><span id="ers"></span></div>
+  <div class="bars" id="ebars"></div>
+  <div class="big" id="eme"></div>
+  <div class="big" style="font-size:15px;opacity:.7">รอ host เปิดรอบใหม่ได้เลย ไม่ต้องสแกนใหม่</div>
+</div>
+<div class="net" id="net"></div>
+
+<script src="shared/peerjs.min.js"></script>
+<script src="shared/net.js"></script>
+<script>
+const TEAMS = [
+  { name: 'ทีมมังกร', zh: '龙', color: '#FF4D5E' }, { name: 'ทีมทอง', zh: '金', color: '#F7C431' },
+  { name: 'ทีมหยก', zh: '玉', color: '#25D199' }, { name: 'ทีมคราม', zh: '蓝', color: '#55A8FF' }];
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
+// one token per browser tab (survives reload, so a phone that drops comes back as the same player)
+const token = sessionStorage.getItem('kzTok') || (Math.random().toString(36).slice(2) + Date.now().toString(36));
+sessionStorage.setItem('kzTok', token);
+$('name').value = localStorage.getItem('kzName') || '';
+$('code').value = (q.get('r') || localStorage.getItem('kzCode') || '').toUpperCase();
+if (q.get('r') && !$('name').value) setTimeout(() => $('name').focus(), 300);
+
+let link = null, st = null, joined = false, screen = 's-join';
+function show(id) { if (screen === id) return; screen = id; document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === id)); if (id === 'game') fit(); }
+function teamCard(el, k) { el.style.background = TEAMS[k].color; el.querySelector('b').textContent = `${TEAMS[k].name} ${TEAMS[k].zh}`; }
+
+$('go').onclick = () => {
+  const name = $('name').value.trim(), code = $('code').value.trim().toUpperCase();
+  if (!name) { $('jmsg').textContent = 'ใส่ชื่อเล่นก่อนนะ'; return; }
+  if (!/^[A-Z0-9]{4}$/.test(code)) { $('jmsg').textContent = 'รหัสห้องมี 4 ตัว ดูบนจอใหญ่'; return; }
+  localStorage.setItem('kzName', name); localStorage.setItem('kzCode', code);
+  $('go').disabled = true; $('jmsg').textContent = 'กำลังต่อเข้าห้อง ' + code + ' …';
+  wake();
+  link = Net.join(code, {
+    onOpen() { $('net').textContent = '● ออนไลน์'; link.send({ t: 'hi', id: token, name }); },
+    onClose() { $('net').textContent = '○ หลุด กำลังต่อใหม่…'; },
+    onStatus(s) { if (!joined) $('jmsg').textContent = s === 'peer-unavailable' ? 'ยังไม่เจอห้อง ' + code + ' · ลองใหม่อัตโนมัติ…' : 'กำลังต่อ… (' + s + ')'; },
+    onMsg(m) { onMsg(m); },
+  });
+};
+function onMsg(m) {
+  if (m.t === 'you') { joined = true; $('lname').textContent = 'สวัสดี ' + m.name; teamCard($('lteam'), m.team); }
+  else if (m.t === 'die') { buzz([80, 60, 160]); flash = { txt: m.by ? `โดน ${m.by} ตัด!` : 'หลุดขอบ wafer!', c: '#ff4d5e', t: 1.6 }; }
+  else if (m.t === 'cap') { if (m.n > 0) { buzz(40); flash = { txt: `+${m.n} die`, c: '#FFD86B', t: 1.2 }; } }
+  else if (m.t === 'st') {
+    st = m; joined = true;
+    if (m.ph === 'lobby') { show('s-lobby'); teamCard($('lteam'), m.team); $('lcount').textContent = `ในห้องตอนนี้ ${m.n} คน`; }
+    else if (m.ph === 'end') {
+      show('s-end'); const w = TEAMS[m.win] || TEAMS[0];
+      $('ewin').textContent = m.win === m.team ? '🏆 ทีมคุณชนะ!' : `🏆 ${w.name} ชนะ`; $('ewin').style.color = w.color;
+      teamCard($('eteam'), m.team); $('ers').textContent = `อันดับ ${m.rank} · Yield ${m.pct[m.team]}%`;
+      $('ebars').innerHTML = m.pct.map((p, k) => `<div class="bar"><span style="width:96px;color:${TEAMS[k].color}">${TEAMS[k].name}</span><i style="width:${p * 1.8}px;background:${TEAMS[k].color}"></i>${p}%</div>`).join('');
+      $('eme').textContent = `คุณยึดได้ ${m.caps} die · ตัดหางศัตรู ${m.cuts} ครั้ง`;
+    } else {
+      show('game'); const tm = TEAMS[m.team];
+      $('htm').textContent = `${tm.name} ${tm.zh}`; $('htm').style.background = tm.color;
+      $('hme').textContent = `${m.name} · +${m.caps} die · อันดับทีม ${m.rank}`;
+      $('ht').textContent = Math.floor(m.tl / 60) + ':' + String(m.tl % 60).padStart(2, '0');
+      const ov = $('over');
+      if (m.ph === 'count') { ov.style.display = 'flex'; ov.innerHTML = `<b>${m.cd > 0 ? Math.ceil(m.cd) : 'จุดประทัด!'}</b>ดูจอใหญ่ หาตัวเอง`; }
+      else if (m.dead > 0) { ov.style.display = 'flex'; ov.innerHTML = `<b>ปัง! 💥</b>เกิดใหม่ใน ${Math.ceil(m.dead)} วินาที`; }
+      else ov.style.display = 'none';
+      recv = performance.now();
+    }
+  }
+}
+function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { } }
+let lock = null;
+async function wake() { try { if ('wakeLock' in navigator) lock = await navigator.wakeLock.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && link) wake(); });
+
+// ---------- steering: drag anywhere (floating joystick) + keyboard for testing ----------
+let want = null, sent = null, lastSend = 0, touch = null;
+const cv = $('cv'), ctx = cv.getContext('2d');
+cv.addEventListener('pointerdown', e => { touch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!touch || e.pointerId !== touch.id) return;
+  touch.x = e.clientX; touch.y = e.clientY;
+  const dx = touch.x - touch.x0, dy = touch.y - touch.y0, d = Math.hypot(dx, dy);
+  if (d > 12) want = Math.atan2(dy, dx);
+  if (d > 70) { touch.x0 = touch.x - dx / d * 70; touch.y0 = touch.y - dy / d * 70; } // drag the ring along
+});
+const up = e => { if (touch && e.pointerId === touch.id) touch = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+const keys = {};
+addEventListener('keydown', e => { keys[e.key] = 1; }); addEventListener('keyup', e => { delete keys[e.key]; });
+function keyDir() {
+  const x = (keys.ArrowRight || keys.d ? 1 : 0) - (keys.ArrowLeft || keys.a ? 1 : 0), y = (keys.ArrowDown || keys.s ? 1 : 0) - (keys.ArrowUp || keys.w ? 1 : 0);
+  if (x || y) want = Math.atan2(y, x);
+}
+setInterval(() => {
+  keyDir();
+  if (!link || want === null) return;
+  const now = performance.now(), diff = sent === null ? 9 : Math.abs(((want - sent + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  if (diff > 0.05 || now - lastSend > 800) { link.send({ t: 'in', a: +want.toFixed(3) }); sent = want; lastSend = now; }
+}, 50);
+window.__steer = a => { want = a; };   // test hook
+
+// ---------- mini map around you ----------
+let recv = 0, flash = null, lastF = performance.now();
+const COL = { o: '#FF4D5E', p: '#F7C431', q: '#25D199', r: '#55A8FF', n: '#2b3152', z: '#160309' };
+const unrle = s => s.replace(/([a-z])([0-9]+)/g, (_, c, n) => c.repeat(+n));
+const TR = { a: '#ffb3ba', b: '#ffe8a3', c: '#a8f3d6', d: '#bcdcff' };
+function fit() { const d = devicePixelRatio || 1; cv.width = innerWidth * d; cv.height = innerHeight * d; }
+addEventListener('resize', fit);
+function draw(now) {
+  const dt = Math.min(0.1, (now - lastF) / 1000); lastF = now;
+  if (screen === 'game' && st && st.v) {
+    if (st.raw !== st.v) { st.cells = unrle(st.v); st.raw = st.v; }
+    const d = devicePixelRatio || 1, W = cv.width, H = cv.height, NW = st.vw, NH = st.vh, hw = (NW - 1) / 2, hh = (NH - 1) / 2;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+    const cell = Math.max(W / (NW - 2), H / (NH - 2)), cx = W / 2, cy = H * 0.5;
+    ctx.save(); ctx.translate(cx - st.fx * cell, cy - st.fy * cell);
+    for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) {
+      const ch = st.cells[j * NW + i], x = (i - hw - 0.5) * cell, y = (j - hh - 0.5) * cell;
+      if (ch === 'm') { ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.85; }
+      else { ctx.fillStyle = TR[ch] || COL[ch] || '#160309'; ctx.globalAlpha = TR[ch] ? 0.85 : 1; }
+      ctx.fillRect(x, y, cell + 0.6, cell + 0.6);
+      if ((i + j) % 2 && 'opqr'.includes(ch)) { ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(x, y, cell, cell); }
+    }
+    ctx.globalAlpha = 1;
+    // wafer edge: off-wafer cells next to live ones glow red (driving onto them = out)
+    const C = st.cells, at = (i, j) => (i < 0 || j < 0 || i >= NW || j >= NH) ? 'z' : C[j * NW + i];
+    ctx.fillStyle = 'rgba(255,77,94,0.75)';
+    for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) if (C[j * NW + i] === 'z' && (at(i + 1, j) !== 'z' || at(i - 1, j) !== 'z' || at(i, j + 1) !== 'z' || at(i, j - 1) !== 'z'))
+      ctx.fillRect((i - hw - 0.5) * cell, (j - hh - 0.5) * cell, cell, cell);
+    for (const [dx, dy, tm, a] of st.near || []) arrow(dx * cell + st.fx * cell, dy * cell + st.fy * cell, a, TEAMS[tm].color, cell * 0.9, false);
+    ctx.restore();
+    if (!(st.dead > 0)) arrow(cx, cy, st.a, TEAMS[st.team].color, cell * 1.25, true);
+    // floating joystick
+    if (touch) {
+      ctx.beginPath(); ctx.arc(touch.x0 * d, touch.y0 * d, 70 * d, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,216,107,0.6)'; ctx.lineWidth = 3 * d; ctx.stroke();
+      ctx.beginPath(); ctx.arc(touch.x * d, touch.y * d, 30 * d, 0, Math.PI * 2); ctx.fillStyle = TEAMS[st.team].color + 'cc'; ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = `500 ${16 * d}px Mitr,sans-serif`; ctx.textAlign = 'center';
+      ctx.lineWidth = 5 * d; ctx.strokeStyle = '#1a0509'; ctx.strokeText('แตะค้างแล้วลากไปทางที่จะเลี้ยว', W / 2, H - 34 * d); ctx.fillText('แตะค้างแล้วลากไปทางที่จะเลี้ยว', W / 2, H - 34 * d);
+    }
+    if (st.trail > 0 && !(st.dead > 0)) { ctx.fillStyle = '#FFD86B'; ctx.font = `600 ${17 * d}px Mitr,sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5 * d; ctx.strokeStyle = '#1a0509'; ctx.strokeText(`กำลังวน ${st.trail} ช่อง · กลับเข้าสีทีมเพื่อยึด!`, W / 2, H * 0.5 + cell * 3.2); ctx.fillText(`กำลังวน ${st.trail} ช่อง · กลับเข้าสีทีมเพื่อยึด!`, W / 2, H * 0.5 + cell * 3.2); }
+    if (flash) { flash.t -= dt; ctx.globalAlpha = Math.max(0, Math.min(1, flash.t)); ctx.fillStyle = flash.c; ctx.font = `700 ${38 * d}px Mitr,sans-serif`; ctx.textAlign = 'center'; ctx.fillText(flash.txt, W / 2, H * 0.2); ctx.globalAlpha = 1; if (flash.t <= 0) flash = null; }
+    if (now - recv > 2500) { ctx.fillStyle = '#ffd0a8'; ctx.font = `500 ${15 * d}px Mitr,sans-serif`; ctx.textAlign = 'center'; ctx.fillText('สัญญาณจากจอใหญ่ขาดหาย…', W / 2, H * 0.14); }
+  }
+  requestAnimationFrame(draw);
+}
+function arrow(x, y, a, color, s, me) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.beginPath(); ctx.moveTo(s * 0.8, 0); ctx.lineTo(-s * 0.55, s * 0.55); ctx.lineTo(-s * 0.3, 0); ctx.lineTo(-s * 0.55, -s * 0.55); ctx.closePath();
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = me ? s * 0.18 : s * 0.12; ctx.strokeStyle = me ? '#fff' : '#1a0509'; ctx.stroke();
+  ctx.restore();
+}
+requestAnimationFrame(draw);
+if (q.get('auto') === '1') { $('name').value = q.get('name') || $('name').value || 'ทดสอบ'; $('go').click(); }
+window.__stat = () => `${screen} joined=${joined} ph=${st ? st.ph : '-'} team=${st ? st.team : '-'} caps=${st ? st.caps : 0}`;
+</script></body></html>
