@@ -183,7 +183,7 @@ const G = {
       return {
         title: 'Firecracker Yield', sub: '鞭炮良率 · ONLINE · รอผู้เล่นสแกน QR',
         stats: [{ k: 'ห้อง', v: code, c: K.C.gold2 }, { k: 'ผู้เล่นจริง', v: hs.length }, { k: 'บอท', v: active().length - hs.length }],
-        zone: 0, zoneLabel: 'รอเริ่มเกม · ' + (net.status === 'ready' ? 'ห้องเปิดแล้ว' : 'กำลังเปิดห้อง…'),
+        zone: 0, zoneLabel: 'รอเริ่มเกม · ' + (net.status === 'ready' ? 'ห้องเปิดแล้ว' : 'กำลังเปิดห้อง…') + (Net.turn() === 'on' ? ' · relay พร้อม' : Net.MODE === 'peer' ? ' · ไม่มี relay' : ''),
         boardTitle: 'ผู้เล่นในห้อง (สุ่มทีม หาร 4)', boardUnit: 'ทีม', boardRows: 12,
         board: TEAMS.map((tm, k) => ({ name: `${tm.name} ${tm.zh}`, color: tm.color, val: c[k] + ' คน' }))
           .concat([...hs].reverse().slice(0, 8).map(p => ({ name: p.name, color: TEAMS[p.team].color, val: p.cid ? 'พร้อม' : 'หลุด…', tag: TEAMS[p.team].name, tagC: TEAMS[p.team].color, dead: !p.cid }))),
@@ -428,7 +428,7 @@ setInterval(() => {
   }
 }, 100);   // 10x a second; the phone predicts in between
 
-window.__stat = () => !own ? "loading" : `${phase} room=${code} net=${net.status} humans=${humans().length} conns=${net.count} ` + scores().map(s => s.name + ':' + s.pct.toFixed(1)).join(' ');
+window.__stat = () => !own ? "loading" : `${phase} room=${code} net=${net.status} humans=${humans().length} conns=${net.count} turn=${Net.turn()} ` + scores().map(s => s.name + ':' + s.pct.toFixed(1)).join(' ');
 window.__act = act;
 K.run(G);
 </script></body></html>

@@ -91,6 +91,7 @@ $('go').onclick = () => {
   $('go').disabled = true; $('jmsg').textContent = 'กำลังต่อเข้าห้อง ' + code + ' …';
   wake();
   link = Net.join(code, {
+    onRoute(v) { $('net').textContent = v === 'relay' ? '● ออนไลน์ (ผ่าน relay)' : '● ออนไลน์'; },
     onOpen() { $('net').textContent = '● ออนไลน์'; link.send({ t: 'hi', id: token, name }); },
     onClose() { $('net').textContent = '○ หลุด กำลังต่อใหม่…'; },
     onStatus(s) { if (!joined) $('jmsg').textContent = s === 'peer-unavailable' ? 'ยังไม่เจอห้อง ' + code + ' · ลองใหม่อัตโนมัติ…' : 'กำลังต่อ… (' + s + ')'; },
@@ -221,5 +222,6 @@ function arrow(x, y, a, color, s, me) {
 requestAnimationFrame(draw);
 if (q.get('auto') === '1') { $('name').value = q.get('name') || $('name').value || 'ทดสอบ'; $('go').click(); }
 window.__net = () => gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) + 'ms avg / ' + Math.round(Math.max(...gaps)) + 'ms max' : '-';
+window.__via = () => (link && link.via) || '-';
 window.__stat = () => `${screen} joined=${joined} ph=${st ? st.ph : '-'} team=${st ? st.team : '-'} caps=${st ? st.caps : 0}`;
 </script></body></html>

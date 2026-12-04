@@ -47,9 +47,9 @@ const shot = async (s, name) => { const r = await send('Page.captureScreenshot',
 const until = async (s, expr, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ev(s, expr)) return true; await sleep(300); } return false; };
 
 const checks = [], shots = [], ok = (name, pass, info = '') => { checks.push({ name, pass: !!pass, info }); console.log(pass ? 'PASS' : 'FAIL', name, info); };
-const q = NET === 'bc' ? '&net=bc' : '';
+const q = (NET === 'bc' ? '&net=bc' : '') + (process.env.RELAY ? '&relay=1' : '');   // RELAY=1 forces every phone through TURN
 const host = await open(`${BASE}yield-online.html?bots=12&dur=${PLAY_S + 60}${q}`, 1920, 1080, false);
-ok('จอใหญ่เปิดห้องได้ (ต่อ server ฟรีของ PeerJS สำเร็จ)', await until(host, "window.__stat && __stat().includes('net=ready')", 25000), await ev(host, '__stat()'));
+ok('จอใหญ่เปิดห้องได้ (ต่อ server ฟรีของ PeerJS สำเร็จ)', await until(host, "window.__stat && __stat().includes('net=ready')", 60000), await ev(host, '__stat()'));
 const code = await ev(host, "__stat().match(/room=(\\w+)/)[1]");
 await sleep(600); shots.push(['จอใหญ่ · ห้องรอ มี QR + รหัสห้อง', await shot(host, 'online_host_lobby.png')]);
 
@@ -77,6 +77,8 @@ while (Date.now() - t0 < PLAY_S * 1000) {
   if (!mid && s > PLAY_S * 0.6 && !(await ev(phones[0], "st && st.dead > 0"))) { mid = true; shots.push(['จอใหญ่ · กำลังเล่น (ชื่อคนจริงตัวใหญ่)', await shot(host, 'online_host_play.png')]); shots.push(['มือถือ · แผนที่รอบตัว + จอยลาก', await shot(phones[0], 'online_phone_play.png')]); }
   await sleep(150);
 }
+const vias = []; for (const p of phones) vias.push(await ev(p, "window.__via ? __via() : '-'"));
+if (NET !== 'bc') ok(process.env.RELAY ? 'ทุกเครื่องต่อผ่าน TURN relay ได้ (บังคับ relay)' : 'ทางที่มือถือต่อ (direct / relay)', process.env.RELAY ? vias.every(v => v === 'relay') : vias.every(v => v !== '-'), vias.join(',') + ' · turn=' + await ev(host, 'Net.turn()'));
 const rates = []; for (const p of phones) rates.push(await ev(p, "window.__net ? __net() : '-'"));
 const avgs = rates.map(r => parseInt(r)).filter(n => n > 0);
 ok('มือถือได้ข้อมูลจากจอใหญ่ถี่พอ (เฉลี่ย ≤ 150 ms ต่อครั้ง)', avgs.length === phones.length && Math.max(...avgs) <= 150, rates.join(' · '));
