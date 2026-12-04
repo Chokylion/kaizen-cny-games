@@ -119,7 +119,7 @@ function onMsg(m) {
       if (m.ph === 'count') { ov.style.display = 'flex'; ov.innerHTML = `<b>${m.cd > 0 ? Math.ceil(m.cd) : 'จุดประทัด!'}</b>ดูจอใหญ่ หาตัวเอง`; }
       else if (m.dead > 0) { ov.style.display = 'flex'; ov.innerHTML = `<b>ปัง! 💥</b>เกิดใหม่ใน ${Math.ceil(m.dead)} วินาที`; }
       else ov.style.display = 'none';
-      recv = performance.now();
+      const n = performance.now(); if (recv) gaps.push(n - recv); if (gaps.length > 40) gaps.shift(); recv = n;
     }
   }
 }
@@ -156,7 +156,18 @@ setInterval(() => {
 window.__steer = a => { want = a; };   // test hook
 
 // ---------- mini map around you ----------
-let recv = 0, flash = null, lastF = performance.now();
+let recv = 0, flash = null, lastF = performance.now(); const gaps = [];
+// prediction between host updates: replay my own movement (speed + turning toward my finger) since the last state
+function predict(now) {
+  const out = { ox: 0, oy: 0, a: st.a, t: 0 };
+  if (st.ph !== 'play' || st.dead > 0) return out;
+  const T = Math.min(0.3, (now - recv) / 1000), sp = st.sp || 6.5, tu = st.tu || 7.5, h = 1 / 120;
+  for (let t = 0; t < T; t += h) {
+    if (want !== null) { const d = ((want - out.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; out.a += Math.max(-tu * h, Math.min(tu * h, d)); }
+    out.ox += Math.cos(out.a) * sp * h; out.oy += Math.sin(out.a) * sp * h;
+  }
+  out.t = T; return out;
+}
 const COL = { o: '#FF4D5E', p: '#F7C431', q: '#25D199', r: '#55A8FF', n: '#2b3152', z: '#160309' };
 const unrle = s => s.replace(/([a-z])([0-9]+)/g, (_, c, n) => c.repeat(+n));
 const TR = { a: '#ffb3ba', b: '#ffe8a3', c: '#a8f3d6', d: '#bcdcff' };
@@ -169,7 +180,8 @@ function draw(now) {
     const d = devicePixelRatio || 1, W = cv.width, H = cv.height, NW = st.vw, NH = st.vh, hw = (NW - 1) / 2, hh = (NH - 1) / 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
     const cell = Math.max(W / (NW - 2), H / (NH - 2)), cx = W / 2, cy = H * 0.5;
-    ctx.save(); ctx.translate(cx - st.fx * cell, cy - st.fy * cell);
+    const pr = predict(now);
+    ctx.save(); ctx.translate(cx - (st.fx + pr.ox) * cell, cy - (st.fy + pr.oy) * cell);
     for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) {
       const ch = st.cells[j * NW + i], x = (i - hw - 0.5) * cell, y = (j - hh - 0.5) * cell;
       if (ch === 'm') { ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.85; }
@@ -183,9 +195,9 @@ function draw(now) {
     ctx.fillStyle = 'rgba(255,77,94,0.75)';
     for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) if (C[j * NW + i] === 'z' && (at(i + 1, j) !== 'z' || at(i - 1, j) !== 'z' || at(i, j + 1) !== 'z' || at(i, j - 1) !== 'z'))
       ctx.fillRect((i - hw - 0.5) * cell, (j - hh - 0.5) * cell, cell, cell);
-    for (const [dx, dy, tm, a] of st.near || []) arrow(dx * cell + st.fx * cell, dy * cell + st.fy * cell, a, TEAMS[tm].color, cell * 0.9, false);
+    for (const [dx, dy, tm, a] of st.near || []) { const k = (st.sp || 6.5) * pr.t; arrow((dx + st.fx + Math.cos(a) * k) * cell, (dy + st.fy + Math.sin(a) * k) * cell, a, TEAMS[tm].color, cell * 0.9, false); }
     ctx.restore();
-    if (!(st.dead > 0)) arrow(cx, cy, st.a, TEAMS[st.team].color, cell * 1.25, true);
+    if (!(st.dead > 0)) arrow(cx, cy, pr.a, TEAMS[st.team].color, cell * 1.25, true);
     // floating joystick
     if (touch) {
       ctx.beginPath(); ctx.arc(touch.x0 * d, touch.y0 * d, 70 * d, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,216,107,0.6)'; ctx.lineWidth = 3 * d; ctx.stroke();
@@ -208,5 +220,6 @@ function arrow(x, y, a, color, s, me) {
 }
 requestAnimationFrame(draw);
 if (q.get('auto') === '1') { $('name').value = q.get('name') || $('name').value || 'ทดสอบ'; $('go').click(); }
+window.__net = () => gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) + 'ms avg / ' + Math.round(Math.max(...gaps)) + 'ms max' : '-';
 window.__stat = () => `${screen} joined=${joined} ph=${st ? st.ph : '-'} team=${st ? st.team : '-'} caps=${st ? st.caps : 0}`;
 </script></body></html>

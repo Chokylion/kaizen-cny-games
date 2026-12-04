@@ -422,11 +422,11 @@ setInterval(() => {
   for (const p of pl) {
     if (!p.cid || p.left) continue;
     const m = { t: 'st', ph: phase, cd: phase === 'count' ? Math.max(0, 3 - clock) : 0, tl: Math.ceil(tl), team: p.team, name: p.name, dead: +p.dead.toFixed(1), caps: p.caps, cuts: p.cuts, trail: p.tr.length,
-      pct, rank: rank[p.team], n: humans().length, a: +p.a.toFixed(2), win: winner ? winner.k : -1 };
+      pct, rank: rank[p.team], n: humans().length, a: +p.a.toFixed(2), sp: SPEED / CELL, tu: TURN, win: winner ? winner.k : -1 };
     if (phase !== 'lobby') Object.assign(m, viewFor(p)); else m.tc = teamCounts();
     net.send(p.cid, m);
   }
-}, 200);
+}, 100);   // 10x a second; the phone predicts in between
 
 window.__stat = () => !own ? "loading" : `${phase} room=${code} net=${net.status} humans=${humans().length} conns=${net.count} ` + scores().map(s => s.name + ':' + s.pct.toFixed(1)).join(' ');
 window.__act = act;

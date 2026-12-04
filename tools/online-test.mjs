@@ -48,7 +48,7 @@ const until = async (s, expr, ms = 30000) => { const t0 = Date.now(); while (Dat
 
 const checks = [], shots = [], ok = (name, pass, info = '') => { checks.push({ name, pass: !!pass, info }); console.log(pass ? 'PASS' : 'FAIL', name, info); };
 const q = NET === 'bc' ? '&net=bc' : '';
-const host = await open(`${BASE}yield-online.html?bots=12&dur=${PLAY_S + 20}${q}`, 1920, 1080, false);
+const host = await open(`${BASE}yield-online.html?bots=12&dur=${PLAY_S + 60}${q}`, 1920, 1080, false);
 ok('จอใหญ่เปิดห้องได้ (ต่อ server ฟรีของ PeerJS สำเร็จ)', await until(host, "window.__stat && __stat().includes('net=ready')", 25000), await ev(host, '__stat()'));
 const code = await ev(host, "__stat().match(/room=(\\w+)/)[1]");
 await sleep(600); shots.push(['จอใหญ่ · ห้องรอ มี QR + รหัสห้อง', await shot(host, 'online_host_lobby.png')]);
@@ -77,7 +77,10 @@ while (Date.now() - t0 < PLAY_S * 1000) {
   if (!mid && s > PLAY_S * 0.6 && !(await ev(phones[0], "st && st.dead > 0"))) { mid = true; shots.push(['จอใหญ่ · กำลังเล่น (ชื่อคนจริงตัวใหญ่)', await shot(host, 'online_host_play.png')]); shots.push(['มือถือ · แผนที่รอบตัว + จอยลาก', await shot(phones[0], 'online_phone_play.png')]); }
   await sleep(150);
 }
-const caps = await ev(host, "JSON.stringify(pl.filter(p=>!p.bot).map(p=>[p.name,p.caps,p.cuts,p.team]))");
+const rates = []; for (const p of phones) rates.push(await ev(p, "window.__net ? __net() : '-'"));
+const avgs = rates.map(r => parseInt(r)).filter(n => n > 0);
+ok('มือถือได้ข้อมูลจากจอใหญ่ถี่พอ (เฉลี่ย ≤ 150 ms ต่อครั้ง)', avgs.length === phones.length && Math.max(...avgs) <= 150, rates.join(' · '));
+const caps =await ev(host, "JSON.stringify(pl.filter(p=>!p.bot).map(p=>[p.name,p.caps,p.cuts,p.team]))");
 ok('คนจริงบังคับแล้วยึดพื้นที่ได้จริง (caps > 0)', JSON.parse(caps).some(r => r[1] > 0), caps);
 await sleep(400); const pc = +(await ev(phones[0], '__stat()')).match(/caps=([0-9]+)/)[1], hc = JSON.parse(await ev(host, "JSON.stringify(pl.find(p=>p.name==='ต้น').caps)"));
 ok('ตัวเลขบนมือถือตรงกับจอใหญ่', Math.abs(pc - hc) <= 20, 'มือถือ ' + pc + ' / จอใหญ่ ' + hc);
