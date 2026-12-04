@@ -62,7 +62,9 @@
       K.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life, color, sz: 2 + K.rand() * 3 });
     }
   };
-  K.pop = (x, y, text, color = C.gold2, size = 26) => K.pops.push({ x, y, text, color, size, t: 0 });
+  // ?clean=1 : arena only, no text (for portfolio screenshots)
+  K.clean = params.has('clean');
+  K.pop = (x, y, text, color = C.gold2, size = 26) => K.clean || K.pops.push({ x, y, text, color, size, t: 0 });
   function stepFx(dt) {
     for (const p of K.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; p.life -= dt; }
     K.parts = K.parts.filter(p => p.life > 0);
@@ -257,6 +259,7 @@
 
   // phone mock (controller), drawn inside arena corner
   K.phone = (ctx, x, y, w, h, draw) => {
+    if (K.clean) return;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 30;
     K.rr(ctx, x, y, w, h, 28); ctx.fillStyle = '#0d0d10'; ctx.fill(); ctx.shadowBlur = 0;
@@ -276,6 +279,7 @@
 
   // how-to ribbon at arena bottom
   K.howto = (ctx, text) => {
+    if (K.clean) return;
     ctx.font = K.font(19, 500); const tw = ctx.measureText(text).width + 60;
     const x = AW / 2 - tw / 2 + 110, y = H - 54;
     K.rr(ctx, x, y, tw, 38, 19); ctx.fillStyle = 'rgba(22,4,10,0.82)'; ctx.fill();
@@ -284,6 +288,7 @@
   };
 
   K.label = (ctx, x, y, text, color = C.cream, size = 13, w = 600) => {
+    if (K.clean) return;
     ctx.font = K.font(size, w); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(16,2,6,0.85)'; ctx.strokeText(text, x, y);
     ctx.fillStyle = color; ctx.fillText(text, x, y);
@@ -291,11 +296,11 @@
 
   // ---------- main loop ----------
   K.run = game => {
-    const cv = document.createElement('canvas'); cv.id = 'stage'; cv.width = W; cv.height = H;
+    const cv = document.createElement('canvas'); cv.id = 'stage'; const CW = K.clean ? AW : W; cv.width = CW; cv.height = H;
     document.body.appendChild(cv);
-    const a = document.createElement('a'); a.id = 'back'; a.href = 'index.html'; a.textContent = '← ทุกเกม'; document.body.appendChild(a);
+    const a = document.createElement('a'); a.id = 'back'; a.href = 'index.html'; a.textContent = '← ทุกเกม'; if (!K.clean) document.body.appendChild(a);
     const ctx = cv.getContext('2d');
-    const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H); cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px'; };
+    const fit = () => { const s = Math.min(innerWidth / CW, innerHeight / H); cv.style.width = CW * s + 'px'; cv.style.height = H * s + 'px'; };
     addEventListener('resize', fit); fit();
     const reset = () => { K.t = 0; K.feed = []; K.parts = []; K.pops = []; game.init(); };
     const step = dt => { if (game.manual) { game.update(dt); stepFx(dt); return; } K.t += dt; game.update(dt); stepFx(dt); if (K.t > game.duration + 6) reset(); };
