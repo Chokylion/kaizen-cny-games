@@ -1,3 +1,5 @@
 tools
 shots/*.json
 report.html
+report-online.html
+docs

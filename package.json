@@ -1,0 +1,15 @@
+{
+  "name": "kaizen-cny-games",
+  "private": true,
+  "type": "module",
+  "description": "Firecracker Yield: a big-screen territory game for a Kaizen event, played from phones. Static pages + one WebSocket room relay.",
+  "scripts": {
+    "dev": "node tools/dev-server.mjs",
+    "test": "node tools/online-test.mjs",
+    "load": "node tools/loadtest.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

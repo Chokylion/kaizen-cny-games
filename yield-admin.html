@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#3a0710">
+<title>Admin · Firecracker Yield</title>
+<link rel="stylesheet" href="shared/glass.css">
+<style>
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Regular.ttf');font-weight:400}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Mitr';src:url('shared/Mitr-Bold.ttf');font-weight:700}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#120204;color:var(--cream);font-family:'Mitr','Leelawadee UI',sans-serif}
+body{background:radial-gradient(60% 34% at 50% 0%,rgba(255,150,60,.28),transparent 70%),radial-gradient(100% 55% at 50% 0%,#2e0b14 0%,#12050b 46%,#060205 100%) fixed}
+.wrap{max-width:980px;margin:0 auto;padding:18px 14px 60px}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.top h1{margin:0;font-size:30px;letter-spacing:2px;color:#e9dccb}.top h1 b{color:var(--gold2)}
+.top .room{font-size:26px;font-weight:700;letter-spacing:6px;color:var(--gold2);border:1px solid var(--line);border-radius:14px;padding:2px 14px;background:rgba(0,0,0,.25)}
+.top .st{margin-left:auto;font-size:14px;opacity:.85}
+.card{padding:16px 18px 18px;margin-bottom:14px;border-radius:24px}
+.card h2{margin:0 0 10px;font-size:13px;letter-spacing:5px;font-weight:600;color:rgba(255,230,190,.7)}
+.phase{font-size:34px;font-weight:700;color:var(--gold2);line-height:1.1}
+.kv{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.kv span{border:1px solid var(--line);border-radius:14px;padding:6px 14px;font-size:15px;background:rgba(0,0,0,.22)}
+.kv span b{color:var(--gold2);font-size:19px;margin-left:6px}
+.kv span.tm{border-color:var(--c)}.kv span.tm b{color:var(--c)}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btns .gbtn{flex:1;min-width:150px;font-size:19px;padding:13px 14px}
+.btns .gbtn.big{flex:2;font-size:24px;padding:16px}
+.rowset{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:15px}
+.rowset select,.rowset input,#pin,#rc,#find{font:600 17px 'Mitr',sans-serif;color:var(--cream);background:rgba(10,2,5,.55);border:1px solid var(--line);border-radius:12px;padding:8px 12px;outline:none}
+#find{width:100%;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th{font-size:11px;letter-spacing:3px;text-align:left;opacity:.6;font-weight:600;padding:6px 6px;border-bottom:1px solid var(--line)}
+td{padding:7px 6px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:middle}
+td.n{font-weight:600}td.s{text-align:right;color:var(--gold2);font-weight:600}
+tr.off td{opacity:.45}
+td select{font:600 14px 'Mitr',sans-serif;color:var(--cream);background:rgba(10,2,5,.6);border:1px solid var(--c,var(--line));border-radius:10px;padding:4px 6px}
+.rm{font:600 13px 'Mitr',sans-serif;color:#ff9aa5;background:none;border:1px solid rgba(255,120,135,.5);border-radius:12px;padding:4px 10px;cursor:pointer}
+.tbl{max-height:52vh;overflow:auto}
+.login{max-width:420px;margin:12vh auto 0;text-align:center}
+.login input{width:100%;text-align:center;letter-spacing:8px;font-size:26px;margin-top:10px}
+.msg{min-height:22px;margin-top:10px;color:#ffb0b8}
+.small{font-size:13px;opacity:.65;margin-top:8px;line-height:1.5}
+.hide{display:none}
+</style></head><body><div class="wrap">
+
+<div class="login card glass" id="login">
+  <h2>ADMIN · FIRECRACKER YIELD</h2>
+  <input id="rc" maxlength="4" placeholder="รหัสห้อง" autocapitalize="characters" autocomplete="off">
+  <input id="pin" maxlength="6" inputmode="numeric" placeholder="PIN 6 หลัก" autocomplete="off">
+  <button class="gbtn go" id="in" style="width:100%;margin-top:14px;font-size:20px">เข้าหน้า Admin</button>
+  <div class="msg" id="lmsg"></div>
+  <div class="small">รหัสห้องอยู่บนจอใหญ่ · PIN ดูได้โดยกด <b>A</b> บนจอใหญ่ (หรือปุ่ม 🔑 Admin)</div>
+</div>
+
+<div id="main" class="hide">
+  <div class="top"><h1>ADMIN · <b>YIELD</b></h1><span class="room" id="room"></span><span class="st" id="st"><i class="dot"></i>กำลังต่อ…</span></div>
+
+  <div class="card glass">
+    <h2>STATUS</h2>
+    <div class="phase" id="phase">…</div>
+    <div class="kv" id="kv"></div>
+    <div class="small" id="relay"></div>
+  </div>
+
+  <div class="card glass">
+    <h2>MATCH</h2>
+    <div class="btns">
+      <button class="gbtn go big" id="bStart">▶ START</button>
+      <button class="gbtn bad" id="bStop">■ จบรอบเดี๋ยวนี้</button>
+      <button class="gbtn" id="bLobby">↺ กลับ Lobby</button>
+    </div>
+    <div class="rowset">
+      <span>รอบละ</span><select id="dur"><option value="60">1:00</option><option value="90">1:30</option><option value="120">2:00</option><option value="150">2:30</option><option value="180">3:00</option></select>
+      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="lock" style="width:20px;height:20px">ปิดรับคนเพิ่ม</label>
+    </div>
+  </div>
+
+  <div class="card glass">
+    <h2>TEAMS · BOTS</h2>
+    <div class="btns">
+      <button class="gbtn" id="bShuffle">🎲 สุ่มทีมใหม่ (หาร 4)</button>
+      <button class="gbtn" id="bBot4">🤖 +4 บอท</button>
+      <button class="gbtn" id="bBot16">🤖 +16 บอท</button>
+      <button class="gbtn" id="bNoBots">ลบบอททั้งหมด</button>
+    </div>
+    <div class="small">สุ่มทีม / บอท / ย้ายทีม ทำได้ตอนอยู่ใน Lobby เท่านั้น</div>
+  </div>
+
+  <div class="card glass">
+    <h2>PLAYERS (<span id="pn">0</span>)</h2>
+    <input id="find" placeholder="ค้นหาชื่อหรือแผนก…" autocomplete="off">
+    <div class="tbl"><table><thead><tr><th></th><th>NAME</th><th>DEPARTMENT</th><th>TEAM</th><th style="text-align:right">DIE</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+
+  <div class="card glass" style="border-color:rgba(255,120,135,.5)">
+    <h2 style="color:#ff9aa5">DANGER ZONE</h2>
+    <button class="gbtn bad" id="bReset" style="width:100%;font-size:18px;padding:12px">☠ ล้างผู้เล่นทั้งหมด (ทุกคนต้องเข้าใหม่)</button>
+  </div>
+</div>
+</div>
+
+<script src="shared/proto.js"></script>
+<script src="shared/net.js"></script>
+<script>
+// Admin page: a remote control for the big screen. It joins the room like a phone, proves itself with the PIN shown on
+// the big screen, and sends commands; the big screen does the work and reports back.
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), TEAMS = P.TEAMS;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let link = null, code = (q.get('r') || sessionStorage.getItem('kzAdmR') || '').toUpperCase(), pin = q.get('k') || sessionStorage.getItem('kzAdmK') || '';
+let st = null, roster = [], scores = new Map(), authed = false;
+$('rc').value = code; $('pin').value = pin;
+const cmd = (c, extra = {}) => { if (link) link.send('ad' + JSON.stringify({ k: pin, c, ...extra })); };
+function connect() {
+  if (link) link.close(); authed = false;
+  $('lmsg').textContent = 'กำลังต่อเข้าห้อง ' + code + ' …';
+  link = Net.join(code, {
+    onOpen() { cmd('hello'); },
+    onDown() { $('st').innerHTML = '○ กำลังต่อใหม่…'; },
+    onSearch(n) { if (!authed) $('lmsg').textContent = n > 10 ? 'ยังไม่เจอห้อง ' + code + ' · เปิดจอใหญ่ไว้หรือยัง?' : 'กำลังหาห้อง ' + code + ' …'; },
+    onFrame() { },
+    onGone() { $('st').innerHTML = '○ ไม่เจอห้องแล้ว · รีเฟรชหน้านี้เพื่อลองใหม่'; },
+    onMsg(m) {
+      if (m.t === 'adm') {
+        if (!m.ok) { authed = false; $('login').classList.remove('hide'); $('main').classList.add('hide'); $('lmsg').textContent = 'PIN ไม่ถูก · กด A บนจอใหญ่เพื่อดู PIN'; link.close(); link = null; return; }
+        if (!authed) { authed = true; sessionStorage.setItem('kzAdmR', code); sessionStorage.setItem('kzAdmK', pin); $('login').classList.add('hide'); $('main').classList.remove('hide'); $('room').textContent = code; }
+        $('st').innerHTML = '<i class="dot"></i>ต่อกับจอใหญ่แล้ว';
+      }
+      else if (m.t === 'who') cmd('hello');
+      else if (m.t === 'ads') { st = m; paint(); }
+      else if (m.t === 'ro') { roster = m.pl; rows(); }
+      else if (m.t === 'sc') { scores = new Map(m.s.map(r => [r[0], r[1]])); rows(); }
+    },
+  });
+}
+$('in').onclick = () => { code = $('rc').value.trim().toUpperCase(); pin = $('pin').value.trim(); if (!/^[A-Z0-9]{4}$/.test(code) || !pin) { $('lmsg').textContent = 'ใส่รหัสห้อง 4 ตัว และ PIN'; return; } connect(); };
+if (code && pin) connect();
+// keep the connection young while nothing is running (connections are cut after about 5 minutes)
+let swapping = false;
+setInterval(async () => { if (!link || swapping || !authed || !st || !(st.ph === 'lobby' || st.ph === 'end') || (link.age() < 80 && link.hostAge() < 105)) return; swapping = true; try { await link.refresh(); } catch { } swapping = false; }, 5000);
+setInterval(() => { if (authed && link && link.isOpen() && (!st || Date.now() - st._at > 4000)) cmd('hello'); }, 4000);
+
+function paint() {
+  st._at = Date.now();
+  const names = { lobby: 'LOBBY · รอเริ่ม', count: 'COUNTDOWN 3·2·1', play: 'PLAYING', end: 'RESULTS · จบรอบ' };
+  $('phase').textContent = names[st.ph] + (st.ph === 'play' ? '  ' + Math.floor(st.tl / 60) + ':' + String(st.tl % 60).padStart(2, '0') : '');
+  $('kv').innerHTML = `<span>คนจริง<b>${st.hu}</b></span><span>ออนไลน์<b>${st.on}</b></span><span>บอท<b>${st.bots}</b></span>` +
+    st.tc.map((n, k) => `<span class="tm" style="--c:${TEAMS[k].color}">${TEAMS[k].name}<b>${n}</b></span>`).join('');
+  const inst = st.relay.inst || [];
+  $('relay').textContent = `เซิร์ฟเวอร์ห้อง ${inst.length} ตัว (${inst.map(i => i.peers + ' เครื่อง · อายุ ' + i.age + ' วิ').join(' | ') || '-'}) · สลับการเชื่อมต่อ ${st.relay.swaps} ครั้ง · หลุด ${st.relay.drops} ครั้ง · เกมเดิน ${st.hz} ครั้ง/วิ`;
+  const lobby = st.ph === 'lobby';
+  $('bStart').disabled = !lobby; $('bStop').disabled = !(st.ph === 'play' || st.ph === 'count'); $('bLobby').disabled = st.ph !== 'end';
+  for (const id of ['bShuffle', 'bBot4', 'bBot16', 'bNoBots', 'bReset']) $(id).disabled = !lobby;
+  if (document.activeElement !== $('dur')) $('dur').value = String([60, 90, 120, 150, 180].reduce((a, b) => Math.abs(b - st.dur) < Math.abs(a - st.dur) ? b : a));
+  $('lock').checked = !!st.lock;
+}
+let rowSig = '';
+function rows() {
+  const f = P.norm($('find').value), list = roster.filter(r => !f || P.norm(r[1]).includes(f) || P.norm(r[2]).includes(f)).sort((a, b) => a[4] - b[4] || a[1].localeCompare(b[1], 'th'));
+  const lobby = st && st.ph === 'lobby', sig = JSON.stringify(list) + lobby + [...scores].join();
+  if (sig === rowSig || document.activeElement && document.activeElement.tagName === 'SELECT' && document.activeElement.closest('#rows')) return; rowSig = sig;
+  $('pn').textContent = roster.length;
+  $('rows').innerHTML = list.map(r => `<tr class="${r[5] ? '' : 'off'}"><td>${P.AVATARS[r[6]] || ''}</td><td class="n">${esc(r[1])}${r[5] ? '' : ' <small>(หลุด)</small>'}</td><td>${esc(r[2])}</td>
+    <td><select data-id="${r[0]}" style="--c:${TEAMS[r[3]].color}" ${lobby ? '' : 'disabled'}>${TEAMS.map((t, k) => `<option value="${k}" ${k === r[3] ? 'selected' : ''}>${t.name.replace('ทีม', '')}</option>`).join('')}</select></td>
+    <td class="s">${scores.get(r[0]) || 0}</td><td><button class="rm" data-rm="${r[0]}" data-n="${esc(r[1])}">remove</button></td></tr>`).join('');
+}
+$('find').oninput = () => { rowSig = ''; rows(); };
+$('rows').addEventListener('change', e => { const s = e.target.closest('select'); if (s) { cmd('move', { id: +s.dataset.id, team: +s.value }); s.blur(); } });
+$('rows').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b && confirm('นำ "' + b.dataset.n + '" ออกจากห้อง?')) cmd('kick', { id: +b.dataset.rm }); });
+$('bStart').onclick = () => cmd('start'); $('bStop').onclick = () => { if (confirm('จบรอบเดี๋ยวนี้?')) cmd('stop'); }; $('bLobby').onclick = () => cmd('lobby');
+$('bShuffle').onclick = () => cmd('shuffle'); $('bBot4').onclick = () => cmd('bots', { n: 4 }); $('bBot16').onclick = () => cmd('bots', { n: 16 }); $('bNoBots').onclick = () => cmd('nobots');
+$('dur').onchange = () => cmd('dur', { v: +$('dur').value }); $('lock').onchange = () => cmd('lock', { v: $('lock').checked });
+$('bReset').onclick = () => { if (confirm('ล้างผู้เล่นทั้งหมด? ทุกคนต้องกดเข้าใหม่')) cmd('reset'); };
+window.__stat = () => `authed=${authed} ph=${st ? st.ph : '-'} players=${roster.length}`;
+window.__cmd = cmd;
+</script></body></html>

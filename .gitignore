@@ -1,11 +1,9 @@
 shots/*
-!shots/1-wafer-dragon_t60.png
-!shots/2-wafer-eater_t60.png
-!shots/3-cleanroom-sumo_t100.png
 !shots/4-firecracker-yield_t70.png
-!shots/5-nian-watching_t80.png
 !shots/online_*.png
 report.html
 .vercel
 node_modules
 tools/_*
+report-online.html
+shots/online_host_100.png

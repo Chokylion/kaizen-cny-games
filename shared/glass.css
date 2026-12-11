@@ -1,0 +1,128 @@
+/* Liquid-glass look on a dark stage (Chinese New Year × wafer). The light comes from real sources: spot beams, fireworks,
+   floating dust (drawn on a canvas behind the panels) and the players' glowing glass orbs. The panels are dark glass that
+   catches that light on its edges. No backdrop-filter: the light layer is already soft, and blurring big panels every
+   frame is slow on an office laptop. */
+:root{--gold:#F2B705;--gold2:#FFD86B;--red:#C8102E;--ink:#0b0306;--cream:#FFF4D6;--line:rgba(255,226,180,.26)}
+.glass{position:relative;border-radius:34px;border:1px solid var(--line);
+  background:linear-gradient(160deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.04) 20%,rgba(16,5,11,.62) 52%,rgba(24,7,14,.74) 100%);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.6),inset 1.5px 0 0 rgba(255,255,255,.16),inset -1px 0 0 rgba(255,255,255,.06),inset 0 -1.5px 0 rgba(255,180,110,.22),
+    inset 0 0 80px rgba(255,130,60,.07),0 34px 90px rgba(0,0,0,.62),0 0 80px rgba(255,110,40,.10)}
+.glass::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,0) 20%),radial-gradient(90% 46% at 6% 0%,rgba(255,236,200,.20),transparent 62%),radial-gradient(60% 30% at 100% 100%,rgba(255,150,80,.10),transparent 70%)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#3DDC97;box-shadow:0 0 12px #3DDC97,0 0 3px #fff;margin-right:9px;animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+.gbtn{font:600 17px 'Mitr',sans-serif;color:var(--cream);cursor:pointer;border-radius:22px;padding:9px 18px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.04) 55%,rgba(0,0,0,.18));box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 22px rgba(0,0,0,.45);transition:transform .12s,filter .12s}
+.gbtn:hover{filter:brightness(1.25)}.gbtn:active{transform:translateY(2px) scale(.98)}
+.gbtn.go{color:#2a0308;font-weight:700;border-color:rgba(255,246,200,.95);background:linear-gradient(180deg,#FFF3B8 0%,#FFD64A 28%,#F2B705 62%,#c98a00 100%);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.95),inset 0 -2px 6px rgba(150,80,0,.35),0 0 0 1px rgba(255,200,60,.35),0 0 34px rgba(255,190,40,.55),0 10px 28px rgba(0,0,0,.45)}
+.gbtn.bad{color:#fff;border-color:rgba(255,170,180,.8);background:linear-gradient(180deg,#ff7a88,#C8102E 70%,#8d0b20);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 24px rgba(255,60,80,.35),0 8px 22px rgba(0,0,0,.45)}
+.gbtn[disabled]{opacity:.4;pointer-events:none;box-shadow:none}
+
+/* ---------- projector lobby ----------
+   Designed 1080 units tall and as wide as the window (see layout() in yield-online.html), then scaled by --s, so it
+   fills any screen from 4:3 to 21:9. Everything sits on an 8-unit grid: 40 outer margin, 24 between panels,
+   a floating 88-high top bar, a 64-high dock; corner radii shrink with their inset so curves stay concentric. */
+#lobby,#endov{position:fixed;left:50%;top:50%;width:var(--lw,1920px);height:var(--lh,1080px);transform:translate(-50%,-50%) scale(var(--s,1));transform-origin:center;
+  font-family:'Mitr','Leelawadee UI',sans-serif;color:var(--cream);overflow:hidden;z-index:10;transition:opacity .6s cubic-bezier(.32,.72,0,1)}
+#lobby.off,#endov.off{opacity:0;pointer-events:none}
+#lobby *,#endov *{box-sizing:border-box}
+#lobby .bg{position:absolute;inset:0;background:radial-gradient(90% 60% at 50% 0%,#2a0a12 0%,#12050b 46%,#060205 100%)}
+#bgfx{position:absolute;inset:0;width:100%;height:100%;display:block}
+#lobby .vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 95% at 50% 42%,transparent 52%,rgba(0,0,0,.62) 100%)}
+.eyebrow{margin:0 0 10px;display:flex;align-items:center;font-size:14px;line-height:1;letter-spacing:.28em;font-weight:600;color:rgba(255,236,205,.72);white-space:nowrap}
+
+/* top bar: brand on the left, the room count, then one capsule of tools and the single primary action */
+#lobby .bar{position:absolute;left:40px;right:40px;top:32px;height:88px;display:flex;align-items:center;gap:24px}
+#lobby .brand{display:flex;align-items:center;gap:20px}
+#lobby .logo{font-size:68px;line-height:1;filter:drop-shadow(0 0 26px rgba(255,150,60,.95)) drop-shadow(0 0 6px rgba(255,220,150,.8));animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px) rotate(-6deg)}}
+#lobby h1{margin:0;font-size:54px;line-height:1;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+  background:linear-gradient(180deg,#fffaf0 0%,#eadfce 55%,#b9a48c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(0,0,0,.5)) drop-shadow(0 0 22px rgba(255,200,150,.25))}
+#lobby h1 b{background:linear-gradient(180deg,#FFF6C8 0%,#FFD64A 34%,#F2B705 60%,#ff8a2a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(255,180,40,.75))}
+#lobby .count{height:88px;display:flex;align-items:center;gap:16px;padding:0 28px 0 24px;border-radius:28px;margin-left:8px}
+#lobby .count b{font-size:60px;line-height:1;font-weight:700;min-width:40px;text-align:center;background:linear-gradient(180deg,#FFF6C8,#FFD64A 40%,#F2B705);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(255,190,40,.7))}
+#lobby .count span{display:flex;flex-direction:column;gap:7px;font-size:19px;line-height:1;font-weight:600;color:rgba(255,240,215,.95);white-space:nowrap}
+#lobby .count small{font-size:12px;letter-spacing:.24em;font-weight:600;opacity:.6}
+#lobby .sp{flex:1}
+#lobby .tools{height:64px;display:flex;align-items:center;gap:2px;padding:6px;border-radius:32px}
+#lobby .tools button{position:relative;z-index:1;height:52px;display:flex;align-items:center;gap:10px;padding:0 20px;border:0;border-radius:26px;background:transparent;color:var(--cream);
+  font:600 17px 'Mitr',sans-serif;white-space:nowrap;cursor:pointer;transition:background .3s cubic-bezier(.32,.72,0,1),transform .3s cubic-bezier(.32,.72,0,1)}
+#lobby .tools button:hover{background:rgba(255,255,255,.13)}#lobby .tools button:active{transform:scale(.95)}
+#lobby .tools i{font-style:normal;font-size:20px;line-height:1}
+#lobby #bStart{height:64px;padding:0 40px;border-radius:32px;font-size:22px;letter-spacing:.06em;white-space:nowrap;animation:pulse 2.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.95),inset 0 -2px 6px rgba(150,80,0,.35),0 0 0 1px rgba(255,200,60,.5),0 0 60px rgba(255,190,40,.85),0 10px 28px rgba(0,0,0,.45)}}
+
+/* a 4:3 screen has less room across: tighten the bar instead of letting it run off the edge */
+#lobby.narrow .bar{gap:16px}#lobby.narrow h1{font-size:46px}#lobby.narrow .logo{font-size:58px}#lobby.narrow .tools button{padding:0 13px;gap:8px;font-size:16px}#lobby.narrow #bStart{padding:0 28px}#lobby.narrow .count{padding:0 20px 0 18px;margin-left:0}
+
+/* left card: how to get in */
+#lobby .qr{position:absolute;left:40px;top:144px;bottom:128px;width:360px;border-radius:40px;padding:28px 28px 0;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+#lobby .qr .eyebrow{margin:0}
+#lobby .qrbox{position:relative;margin-top:20px;width:304px;height:304px;flex:none;border-radius:24px;background:linear-gradient(180deg,#fff,#f4e9dd);padding:16px;
+  box-shadow:0 0 0 1px rgba(255,255,255,.95),0 0 46px rgba(255,214,150,.45),0 0 120px rgba(255,150,60,.22),0 18px 44px rgba(0,0,0,.55)}
+#lobby .qrbox canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+#lobby .code{margin-top:20px;font-size:84px;line-height:1;font-weight:700;letter-spacing:.08em;padding-left:.08em;
+  background:linear-gradient(180deg,#FFF6C8 0%,#FFD64A 36%,#F2B705 62%,#ff8a2a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;animation:glow 2.6s ease-in-out infinite}
+@keyframes glow{0%,100%{filter:drop-shadow(0 0 14px rgba(255,180,40,.55))}50%{filter:drop-shadow(0 0 30px rgba(255,190,50,.95))}}
+#lobby .url{margin-top:10px;font-size:15px;line-height:1.35;font-weight:500;color:rgba(255,236,205,.72);text-align:center;word-break:break-all}
+#lobby .steps{list-style:none;counter-reset:s;width:100%;margin:20px 0 0;padding:20px 0 0;border-top:1px solid rgba(255,226,180,.16);display:grid;gap:12px}
+#lobby .steps li{counter-increment:s;display:flex;align-items:center;gap:12px;font-size:17px;line-height:1.2;font-weight:500;color:rgba(255,240,215,.92)}
+#lobby .steps li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;color:#2a0308;
+  background:linear-gradient(180deg,#FFE58A,#F2B705);box-shadow:0 0 14px rgba(255,190,50,.5)}
+#lobby .net{margin-top:16px;font-size:13px;line-height:1;letter-spacing:.02em;color:rgba(255,230,190,.55)}
+#lobby .lamp{position:absolute;bottom:0;left:50%;width:0;height:0}
+#lobby .lamp::before{content:'';position:absolute;left:-170px;bottom:-120px;width:340px;height:340px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,170,70,.5) 0%,rgba(255,90,40,.2) 38%,rgba(255,60,30,0) 70%);animation:flick 3.1s ease-in-out infinite;will-change:transform,opacity}
+@keyframes flick{0%,100%{opacity:.75;transform:scale(1)}37%{opacity:1;transform:scale(1.07)}61%{opacity:.82;transform:scale(.98)}80%{opacity:.95;transform:scale(1.04)}}
+#lobby .masc{position:absolute;bottom:14px;left:-50px;width:100px;text-align:center;font-size:84px;line-height:1;filter:drop-shadow(0 0 22px rgba(255,120,50,.9));animation:sway 4s ease-in-out infinite;transform-origin:50% 0}
+@keyframes sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+
+/* the room */
+#lobby .field{position:absolute;left:424px;right:40px;top:144px;bottom:128px;border-radius:40px;overflow:hidden;
+  background:radial-gradient(70% 62% at 50% 46%,rgba(255,168,96,.12),rgba(255,120,70,.04) 55%,transparent 78%),linear-gradient(160deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.02) 16%,rgba(20,6,13,.34) 40%,rgba(8,2,7,.52) 100%)}
+#lobby .field::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:.55;
+  background-image:linear-gradient(rgba(255,226,190,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,226,190,.07) 1px,transparent 1px);background-size:80px 80px;
+  -webkit-mask-image:radial-gradient(75% 70% at 50% 48%,#000 25%,transparent 92%);mask-image:radial-gradient(75% 70% at 50% 48%,#000 25%,transparent 92%)}
+#lobby .field canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+#lobby .sheen{position:absolute;top:-20%;left:-30%;width:26%;height:140%;z-index:2;pointer-events:none;transform:skewX(-18deg);
+  background:linear-gradient(90deg,transparent,rgba(255,244,220,.07) 45%,rgba(255,255,255,.11) 50%,rgba(255,244,220,.07) 55%,transparent);animation:sweep 9s ease-in-out infinite;will-change:transform}
+@keyframes sweep{0%,18%{transform:translateX(0) skewX(-18deg)}70%,100%{transform:translateX(640%) skewX(-18deg)}}
+#lobby .empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:44px;line-height:1.1;font-weight:600;color:rgba(255,240,215,.88);z-index:3;transition:opacity .4s;text-shadow:0 0 30px rgba(255,170,80,.45)}
+#lobby .empty small{font-size:21px;font-weight:400;opacity:.7}
+
+/* dock: the four teams, then the departments in the room */
+#lobby .dock{position:absolute;left:40px;right:40px;bottom:40px;height:64px;border-radius:32px;padding:8px;display:flex;gap:8px}
+.dock .teams{position:relative;z-index:1;flex:3;min-width:0;display:flex;gap:8px}
+.dock .depts{position:relative;z-index:1;flex:2;min-width:0;display:flex;gap:8px;padding-left:8px;border-left:1px solid rgba(255,226,180,.18)}
+.seg,.dep{flex:1;min-width:0;height:48px;border-radius:24px;display:flex;align-items:center;gap:10px;padding:0 20px;font-weight:600;white-space:nowrap;
+  background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.02));box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 -2px 0 var(--c),inset 0 -16px 22px -16px var(--c)}
+.seg{font-size:19px}.dep{font-size:15px;letter-spacing:.06em;padding:0 16px}
+.seg i,.dep i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 14px var(--c),0 0 3px #fff}
+.seg span,.dep span{overflow:hidden;text-overflow:ellipsis}
+.seg b{margin-left:auto;font-size:26px;line-height:1;color:var(--gold2);text-shadow:0 0 14px rgba(255,190,50,.6)}
+.dep b{margin-left:auto;font-size:19px;line-height:1;color:var(--gold2)}
+.dep.more{flex:0 0 auto;justify-content:center;color:rgba(255,236,205,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+
+/* ---------- results card over the arena ---------- */
+#endov{z-index:11;display:flex;align-items:center;justify-content:center;background:radial-gradient(75% 65% at 50% 45%,rgba(30,8,14,.50),rgba(6,1,4,.86))}
+#endov .card{width:1040px;padding:38px 54px 34px;text-align:center;background:linear-gradient(160deg,rgba(255,255,255,.14) 0%,rgba(40,12,22,.90) 22%,rgba(14,4,10,.94) 100%)}
+#endov h2{margin:0;font-size:76px;font-weight:700;line-height:1.1;filter:drop-shadow(0 0 26px rgba(255,190,80,.45))}
+#endov .sub{font-size:22px;letter-spacing:6px;color:rgba(255,230,190,.75);margin-top:4px}
+#endov .bars{margin:26px 0 8px;display:grid;gap:12px}
+#endov .bar{display:grid;grid-template-columns:190px 1fr 110px;align-items:center;gap:16px;font-size:26px;font-weight:600;text-align:left}
+#endov .bar u{display:block;height:26px;border-radius:13px;background:rgba(255,255,255,.07);overflow:hidden;text-decoration:none;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+#endov .bar u i{display:block;height:100%;border-radius:13px;background:linear-gradient(180deg,rgba(255,255,255,.45),transparent 45%),var(--c);box-shadow:0 0 22px var(--c);transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+#endov .bar b{text-align:right;color:var(--gold2);text-shadow:0 0 14px rgba(255,190,50,.5)}
+#endov .top{display:flex;gap:12px;justify-content:center;margin-top:20px;flex-wrap:wrap}
+#endov .top span{border:1px solid var(--line);border-radius:18px;padding:8px 18px;font-size:20px;background:rgba(0,0,0,.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+#endov .top span b{color:var(--gold2);margin-left:8px}
+#endov .hint{margin-top:22px;font-size:18px;color:rgba(255,230,190,.65);letter-spacing:2px}
+
+/* ---------- admin key popover on the projector ---------- */
+#adminpop{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;background:rgba(6,1,4,.82);font-family:'Mitr',sans-serif;color:var(--cream)}
+#adminpop.on{display:flex}
+#adminpop .card{padding:30px 44px;text-align:center;max-width:92vw}
+#adminpop canvas{width:260px;height:260px;background:#fff;border-radius:18px;padding:10px;image-rendering:pixelated;box-shadow:0 0 50px rgba(255,214,150,.4)}
+#adminpop .pin{font-size:64px;font-weight:700;letter-spacing:10px;color:var(--gold2);text-shadow:0 0 24px rgba(255,190,50,.7)}
+#adminpop p{margin:8px 0;font-size:17px;opacity:.85}

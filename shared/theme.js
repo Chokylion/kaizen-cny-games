@@ -1,8 +1,7 @@
-// Shared look + loop for the Kaizen CNY x Wafer minigame demos.
-// Every game is an ADMIN / big-screen view: whole arena on the left (1400 px),
-// live panel on the right (520 px): stats, leaderboard, event feed.
+// Shared look + draw loop for Firecracker Yield (Chinese New Year x wafer): the big screen during a round and the bot demo.
+// The stage is 1920x1080: whole arena on the left (1400 px), live panel on the right (520 px): stats, leaderboard, event feed.
 (function () {
-  const W = 1920, H = 1080, AW = 1400;
+  let W = 1920, H = 1080, AW = 1400;      // stage size; K.resize() changes it so the stage always fills the window
   const FONT = "'Mitr','Leelawadee UI','Segoe UI',sans-serif";
   const C = {
     red: '#C8102E', red2: '#E8283F', deep: '#4a0710', ink: '#16040a', lacquer: '#24070d',
@@ -183,7 +182,7 @@
   // ---------- right panel (admin view) ----------
   function panel(ctx, g, info) {
     const x0 = AW, pw = W - AW;
-    const pg = ctx.createLinearGradient(x0, 0, W, 0); pg.addColorStop(0, '#1c0509'); pg.addColorStop(1, '#2a080e');
+    const pg = ctx.createLinearGradient(x0, 0, W, 0); pg.addColorStop(0, '#0d0307'); pg.addColorStop(1, '#1b070d');
     ctx.fillStyle = pg; ctx.fillRect(x0, 0, pw, H);
     ctx.fillStyle = C.gold; ctx.fillRect(x0, 0, 4, H);
     ctx.fillStyle = 'rgba(242,183,5,0.25)'; ctx.fillRect(x0 + 8, 0, 1.5, H);
@@ -206,7 +205,7 @@
     const bw = (pw - 60 - (boxes.length - 1) * 12) / boxes.length;
     boxes.forEach((b, i) => {
       const bx = x0 + 30 + i * (bw + 12);
-      K.rr(ctx, bx, y, bw, 84, 12); ctx.fillStyle = '#3a0b13'; ctx.fill(); ctx.strokeStyle = 'rgba(242,183,5,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+      K.rr(ctx, bx, y, bw, 84, 12); ctx.fillStyle = '#1f0810'; ctx.fill(); ctx.strokeStyle = 'rgba(255,214,130,0.45)'; ctx.lineWidth = 1; ctx.stroke();
       ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,230,190,0.7)'; ctx.font = K.font(15, 400); ctx.fillText(b.k, bx + bw / 2, y + 22);
       ctx.fillStyle = b.c || C.gold2; ctx.font = K.font(34, 700); ctx.fillText(b.v, bx + bw / 2, y + 56);
     });
@@ -295,19 +294,28 @@
   };
 
   // ---------- main loop ----------
+  K.ox = 0; K.oy = 0;                     // where the 1400x1080 arena box sits inside the space left of the panel
   K.run = game => {
-    const cv = document.createElement('canvas'); cv.id = 'stage'; const CW = K.clean ? AW : W; cv.width = CW; cv.height = H;
+    const cv = document.createElement('canvas'); cv.id = 'stage'; let CW = K.clean ? AW : W; cv.width = CW; cv.height = H;
     document.body.appendChild(cv);
-    const a = document.createElement('a'); a.id = 'back'; a.href = 'index.html'; a.textContent = '← ทุกเกม'; if (!K.clean) document.body.appendChild(a);
+    const a = document.createElement('a'); a.id = 'back'; a.href = 'index.html'; a.textContent = '← หน้าแรก'; if (!K.clean) document.body.appendChild(a);
     const ctx = cv.getContext('2d');
     const fit = () => { const s = Math.min(innerWidth / CW, innerHeight / H); cv.style.width = CW * s + 'px'; cv.style.height = H * s + 'px'; };
     addEventListener('resize', fit); fit();
+    // Give the stage another size (same height units): the arena stays 1400x1080 and is centred, the panel keeps its 520.
+    K.resize = (w, h) => {
+      W = Math.round(w); H = Math.round(h); AW = W - 520; K.W = W; K.H = H; K.AW = AW; K.ox = Math.round((AW - 1400) / 2); K.oy = Math.round((H - 1080) / 2);
+      CW = K.clean ? AW : W; if (cv.width !== CW) cv.width = CW; if (cv.height !== H) cv.height = H; fit();
+    };
     const reset = () => { K.t = 0; K.feed = []; K.parts = []; K.pops = []; game.init(); };
     const step = dt => { if (game.manual) { game.update(dt); stepFx(dt); return; } K.t += dt; game.update(dt); stepFx(dt); if (K.t > game.duration + 6) reset(); };
     const draw = () => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (game.bg) game.bg(ctx);                       // full-stage background, not moved
+      ctx.save(); ctx.translate(K.ox, K.oy);
       game.draw(ctx);
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, AW, H); ctx.clip(); K.drawFx(ctx); if (game.overlay) game.overlay(ctx); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(-K.ox, -K.oy, AW, H); ctx.clip(); K.drawFx(ctx); if (game.overlay) game.overlay(ctx); ctx.restore();
+      ctx.restore();
       panel(ctx, game, game.info());
     };
     document.fonts.ready.then(() => {
@@ -321,15 +329,6 @@
         draw(); requestAnimationFrame(frame);
       };
       draw(); window.__ready = true; requestAnimationFrame(frame);
-      // embedded in admin.html: report a summary to the parent every half second
-      if (window.parent !== window) {
-        a.style.display = 'none';
-        setInterval(() => {
-          const inf = game.info(), txt = f => f.parts.map(p => typeof p === 'string' ? p : p[0]).join('');
-          window.parent.postMessage({ kaizen: true, title: inf.title, stats: inf.stats.map(b => [b.k, String(b.v)]),
-            top: inf.board.slice(0, 3).map(r => [r.name, String(r.val), r.color]), feed: K.feed.slice(0, 3).map(f => [fmt(f.t), txt(f)]) }, '*');
-        }, 500);
-      }
     });
   };
   window.K = K;

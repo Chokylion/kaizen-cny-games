@@ -1,217 +1,446 @@
 <!doctype html>
-<html lang="th"><head><meta charset="utf-8"><title>Firecracker Yield ONLINE · จอใหญ่</title>
+<html lang="th"><head><meta charset="utf-8"><title>Firecracker Yield · จอใหญ่ (Lobby)</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="shared/theme.css"></head><body>
+<link rel="stylesheet" href="shared/theme.css">
+<link rel="stylesheet" href="shared/glass.css">
+</head><body>
+
+<div id="lobby">
+  <div class="bg"><canvas id="bgfx" width="960" height="540"></canvas><div class="vig"></div></div>
+  <header class="bar">
+    <div class="brand"><span class="logo">🧨</span><div><p class="eyebrow"><i class="dot"></i>KAIZEN 2027 · 新春 · LOBBY</p><h1>Firecracker <b>Yield</b></h1></div></div>
+    <div class="count glass"><b id="lbN">0</b><span>คนในห้อง<small>IN THE LOBBY</small></span></div>
+    <div class="sp"></div>
+    <div class="tools glass">
+      <button id="bShuffle" title="กด R"><i>🎲</i>สุ่มทีม</button><button id="bBots" title="กด B"><i>🤖</i>+บอท</button><button id="bAdmin" title="กด A"><i>🔑</i>Admin</button><button id="bFull" title="กด F"><i>⛶</i>เต็มจอ</button>
+    </div>
+    <button id="bStart" class="gbtn go" title="กด Space">▶ START</button>
+  </header>
+  <aside class="qr glass">
+    <p class="eyebrow"><i class="dot"></i>SCAN TO JOIN · 扫码</p>
+    <div class="qrbox"><canvas id="qrc" width="600" height="600"></canvas></div>
+    <div class="code" id="lbCode">····</div>
+    <div class="url" id="lbUrl"></div>
+    <ol class="steps"><li>เปิดกล้องมือถือ สแกน QR</li><li>ใส่ชื่อ และแผนก</li><li>ลากนิ้วเพื่อเดินในห้องนี้</li></ol>
+    <div class="net" id="lbNet"></div>
+    <div class="lamp"><div class="masc">🏮</div></div>
+  </aside>
+  <main class="field glass"><canvas id="fld" width="1456" height="808"></canvas><i class="sheen"></i>
+    <div class="empty" id="lbEmpty">รอผู้เล่นคนแรก<small>สแกน QR ทางซ้าย แล้วลากนิ้วบนมือถือเพื่อเดินในห้องนี้</small></div></main>
+  <footer class="dock glass" id="lbChips"></footer>
+</div>
+
+<div id="endov" class="off"><div class="card glass">
+  <h2 id="enWin">🏆</h2><div class="sub">FINAL YIELD · 收工</div>
+  <div class="bars" id="enBars"></div><div class="top" id="enTop"></div>
+  <div class="hint">กด Space หรือปุ่มในหน้า Admin เพื่อกลับ Lobby · ทุกคนอยู่ในห้องต่อ ไม่ต้องสแกนใหม่</div>
+</div></div>
+
+<div id="adminpop"><div class="card glass">
+  <p>สแกนเพื่อเปิดหน้า Admin บนมือถือ/เครื่องอื่น</p>
+  <canvas id="adq" width="520" height="520"></canvas>
+  <div class="pin" id="adPin"></div>
+  <p id="adUrl" style="font-size:14px;opacity:.7"></p>
+  <p>อย่าฉายหน้านี้ค้างไว้ · กด A อีกครั้งเพื่อปิด</p>
+</div></div>
+
 <script src="shared/theme.js"></script>
-<script src="shared/peerjs.min.js"></script>
 <script src="shared/qrcode.js"></script>
+<script src="shared/proto.js"></script>
 <script src="shared/net.js"></script>
 <script>
-// FIRECRACKER YIELD — ONLINE. This tab is the big screen AND the game server.
-// Phones scan the QR -> play.html -> send a steering angle. Teams are random, split into 4.
-const CX = 700, CY = 520, R0 = 470, R1 = 230, CELL = 12, GN = 80, GX = CX - GN * CELL / 2, GY = CY - GN * CELL / 2;
-const TEAMS = [
-  { name: 'ทีมมังกร', zh: '龙', color: '#FF4D5E', rgb: [255, 77, 94] },
-  { name: 'ทีมทอง', zh: '金', color: '#F7C431', rgb: [247, 196, 49] },
-  { name: 'ทีมหยก', zh: '玉', color: '#25D199', rgb: [37, 209, 153] },
-  { name: 'ทีมคราม', zh: '蓝', color: '#55A8FF', rgb: [85, 168, 255] },
-];
-const Q = K.params, DUR = +(Q.get('dur') || 150), SPEED = 78, TURN = 7.5, VW = 27, VH = 47;   // phone map window (portrait)
-const BOT_NAMES = K.NAMES.map(n => n + ' 🤖');
-let own, trail, R, off, offCtx, img, gridLines, qrImg;
-let phase = 'lobby', clock = 0, endAt = 0, winner = null;
-const pl = [];                // every player ever (index = id); humans keep their slot when they reconnect
-const byToken = new Map(), byCid = new Map();
+// FIRECRACKER YIELD — the big screen. This tab IS the game: it runs the round and sends one compact state frame to
+// everybody 10 times a second through the room relay. Phones only send a steering angle.
+const CX = 700, CY = 520, R0 = 470, R1 = 230, CELL = 12, GN = P.GN, GX = CX - GN * CELL / 2, GY = CY - GN * CELL / 2;
+const TEAMS = P.TEAMS, Q = K.params, $ = id => document.getElementById(id);
+const SPEED = P.SPEED * CELL, TURN = P.TURN, MAXP = 200, HZ = 10;
+let LW = 1920, LH = 1080, FW = 1456, FH = 808;      // stage and lobby-room size in design pixels; layout() fits them to the window
+const clamp = K.clamp;
+
+// ---------- this screen's identity survives a refresh: same room code, same players ----------
+const SAVE = 'kz27host';
+let saved = {}; try { saved = JSON.parse(localStorage.getItem(SAVE) || '{}'); } catch { }
+if (!saved.code || Q.has('fresh') || Date.now() - (saved.at || 0) > 6 * 3600e3)
+  saved = { code: Q.get('room') || Net.newCode(), key: Net.newKey(), pin: String(100000 + Math.floor(Math.random() * 900000)), roster: [], dur: 150 };
+let code = saved.code, DUR = clamp(+(Q.get('dur') || saved.dur || 150), 20, 180), locked = false;
+let phase = 'lobby', clock = 0, winner = null, R = R0, own, trail, sc = null, endPct = null;
+const pl = [], byToken = new Map(), byPeer = new Map(), admins = new Set(), evq = [];
+let rosterDirty = true, rosterAt = 0, needKey = true, keyAt = 0, sendAt = 0, scoreAt = 0, saveAt = 0, adsAt = 0, endAt = 0, simHz = 0, simN = 0, simT = performance.now();
+const encode = P.Encoder();
 const idx = (i, j) => j * GN + i;
 const cellOf = (x, y) => [Math.floor((x - GX) / CELL), Math.floor((y - GY) / CELL)];
 const cellC = (i, j) => [GX + i * CELL + CELL / 2, GY + j * CELL + CELL / 2];
 const active = () => pl.filter(p => !p.left);
 const humans = () => pl.filter(p => !p.left && !p.bot);
+const online = () => pl.filter(p => !p.left && !p.bot && p.on);
+const persist = () => { saved.code = code; saved.dur = DUR; saved.at = Date.now(); saved.roster = humans().map(p => [p.name, p.dept, p.team, p.token, p.av]); try { localStorage.setItem(SAVE, JSON.stringify(saved)); } catch { } };
 
 // ---------- room ----------
-let code = sessionStorage.getItem('kzRoom') || Q.get('room') || Net.newCode();
-const net = Net.host(code, {
-  onReady(c) { code = c; sessionStorage.setItem('kzRoom', c); makeQR(); },
-  onMsg(cid, m) {
-    if (!m || typeof m !== 'object') return;
-    if (m.t === 'hi') {
-      const token = String(m.id || cid).slice(0, 40), name = String(m.name || 'ผู้เล่น').replace(/\s+/g, ' ').trim().slice(0, 14) || 'ผู้เล่น';
-      let p = byToken.get(token);
-      if (p) { if (p.cid && p.cid !== cid) byCid.delete(p.cid); p.name = name; if (p.left) { p.left = false; placeNew(p); } }
-      else {
-        p = mkPlayer(name, pickTeam(), false); p.token = token; byToken.set(token, p);
-        K.log([[name, TEAMS[p.team].color], [' เข้าห้อง → ', 'rgba(255,230,190,0.7)', 400], [TEAMS[p.team].name, TEAMS[p.team].color]]);
-        placeNew(p);
-      }
-      p.cid = cid; p.seen = performance.now(); byCid.set(cid, p);
-      net.send(cid, { t: 'you', name: p.name, team: p.team });
-    } else if (m.t === 'in') {
-      const p = byCid.get(cid); if (!p) return;
-      p.seen = performance.now();
-      if (typeof m.a === 'number' && isFinite(m.a)) p.want = m.a;
-    }
+const net = Net.host(code, saved.key, {
+  onReady() { code = net.code; makeQR(); rosterDirty = true; needKey = true; persist(); },
+  onTaken(c) { code = c; persist(); },
+  // a connection to a server instance came up: phones already waiting there that we do not know must introduce themselves
+  onConn(iid, peers) { for (const n of peers) if (!byPeer.has(iid + ':' + n)) net.to(iid + ':' + n, { t: 'who' }); rosterDirty = true; needKey = true; },
+  onLeave(n) {
+    admins.delete(n);
+    const p = byPeer.get(n); byPeer.delete(n);
+    if (p && p.peer === n) { p.peer = null; p.on = false; p.lmove = false; p.awaySince = performance.now(); rosterDirty = true; }
   },
-  onLeave(cid) {
-    const p = byCid.get(cid); byCid.delete(cid);
-    if (p && p.cid === cid) { p.cid = null; p.awaySince = performance.now(); }
+  onMsg(n, s) {
+    const c = s[0], p = byPeer.get(n);
+    if (c === 'i') { if (p) { p.want = (+s.slice(1) & 255) / 40.5845; p.lmove = true; p.lastIn = performance.now(); } }
+    else if (c === 's') { if (p) p.lmove = false; }
+    else if (c === 'e') { if (p && phase === 'lobby' && p.emote <= 0) { p.emote = 1; lobbyFx(p.lx, p.ly, TEAMS[p.team].color, 16); } }
+    else if (c === 'x') { if (p && !p.bot) { byPeer.delete(n); p.peer = null; p.on = false; if (phase === 'lobby' || phase === 'end') { p.left = true; if (p.token) { byToken.delete(p.token); p.token = null; } } rosterDirty = true; } }   // "leave / change name"
+    else if (c === 'h') { try { hi(n, JSON.parse(s.slice(2))); } catch { } }
+    else if (c === 'a') { try { admin(n, JSON.parse(s.slice(2))); } catch { } }
   },
 });
 
-function mkPlayer(name, team, bot) {
-  const p = { id: pl.length, name, team, bot, x: CX, y: CY, a: K.rand() * 6.283, want: null, dead: 0, tr: [], wps: [], caps: 0, cuts: 0, think: 0, left: false };
-  pl.push(p); return p;
+// A phone introduces itself: {k: its saved key, name, dept}. Names are unique in the room.
+function hi(n, m) {
+  const token = String(m.k || '').slice(0, 40), name = P.clean(m.name, 14), dept = P.clean(m.dept, 16) || 'อื่นๆ';
+  lastHi = performance.now();
+  if (m.adm) return;                                            // the admin page never becomes a player
+  if (!token || !name) return net.to(n, { t: 'no', why: 'name' });
+  let p = byToken.get(token);
+  const key = P.norm(name), other = pl.find(o => !o.left && o !== p && P.norm(o.name) === key);
+  if (other) {
+    // same name + same department and that phone is gone: this is the same person coming back without their saved key
+    if (!p && !other.bot && !other.on && other.dept === dept) { byToken.delete(other.token); other.token = token; byToken.set(token, other); p = other; }
+    else return net.to(n, { t: 'no', why: 'taken', name });
+  }
+  if (!p || p.left) {
+    if (locked && !p) return net.to(n, { t: 'no', why: 'locked' });
+    if (active().length >= MAXP) return net.to(n, { t: 'no', why: 'full' });
+    if (p) { p.left = false; p.name = name; p.dept = dept; }
+    else { p = mkPlayer(name, dept, pickTeam(), false); p.token = token; byToken.set(token, p); }
+    K.log([[name, TEAMS[p.team].color], [' เข้าห้อง → ', 'rgba(255,230,190,0.7)', 400], [TEAMS[p.team].name, TEAMS[p.team].color]]);
+    lobbyFx(p.lx, p.ly, TEAMS[p.team].color, 26); if (phase === 'lobby') shell(BW * (0.25 + Math.random() * 0.6), BH * (0.15 + Math.random() * 0.3), TEAMS[p.team].rgb);
+    if (phase === 'play' || phase === 'count') respawn(p);
+  } else { p.name = name; p.dept = dept; }
+  if (p.peer !== null && p.peer !== n) byPeer.delete(p.peer);
+  p.peer = n; p.on = true; p.awaySince = 0; byPeer.set(n, p);
+  net.to(n, { t: 'you', id: p.id, team: p.team, name: p.name, dept: p.dept, av: p.av });
+  rosterDirty = true; rosterAt = 0; needKey = true;
+}
+
+function mkPlayer(name, dept, team, bot) {
+  let id = pl.findIndex(p => p.left && !p.tr.length); if (id < 0) id = pl.length;       // reuse a free slot: ids stay below 255
+  const old = pl[id]; if (old && old.token) byToken.delete(old.token);
+  const p = { id, name, dept, team, bot, token: null, peer: null, on: bot, left: false, av: P.hash(name) % P.AVATARS.length,
+    x: CX, y: CY, a: 0, want: null, dead: 0, tr: [], wps: [], caps: 0, cuts: 0, think: 0, hunt: null, lastIn: 0, awaySince: 0,
+    lx: K.r(90, FW - 90), ly: K.r(90, FH - 130), lvx: 0, lvy: 0, lmove: false, emote: 0, born: performance.now(), bt: 0 };
+  pl[id] = p; return p;
 }
 function teamCounts() { const c = [0, 0, 0, 0]; for (const p of active()) c[p.team]++; return c; }
 function pickTeam() { const c = teamCounts(), m = Math.min(...c), ks = [0, 1, 2, 3].filter(k => c[k] === m); return ks[Math.floor(Math.random() * ks.length)]; }
 function shuffleTeams() {
   const a = active(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  const off0 = Math.floor(Math.random() * 4);
-  a.forEach((p, i) => { p.team = (i + off0) % 4; if (p.cid) net.send(p.cid, { t: 'you', name: p.name, team: p.team }); placeNew(p); });
-  K.log([['🎲 สุ่มทีมใหม่ ', K.C.gold2], `${a.length} คน หาร 4`]);
+  const o = Math.floor(Math.random() * 4);
+  a.forEach((p, i) => { p.team = (i + o) % 4; if (p.peer !== null) net.to(p.peer, { t: 'you', id: p.id, team: p.team, name: p.name, dept: p.dept, av: p.av }); });
+  K.log([['🎲 สุ่มทีมใหม่ ', K.C.gold2], `${a.length} คน หาร 4`]); rosterDirty = true; rosterAt = 0;
+  for (const p of a) lobbyFx(p.lx, p.ly, TEAMS[p.team].color, 8);
 }
-function addBots(n) { for (let i = 0; i < n; i++) { const b = mkPlayer(BOT_NAMES[pl.length % BOT_NAMES.length], pickTeam(), true); placeNew(b); } }
-function placeNew(p) {
-  const tm = TEAMS[p.team], a = Math.random() * 6.283, d = Math.random() * 40;
-  p.x = tm.bx + Math.cos(a) * d; p.y = tm.by + Math.sin(a) * d; p.a = Math.atan2(CY - p.y, CX - p.x); p.want = null;
-  for (const q of p.tr) trail[q] = 0; p.tr = []; p.wps = []; p.dead = 0;
-  if (phase === 'play' && !ownedBy(p.team)) p.dead = 0.01;
+function addBots(n) { for (let i = 0; i < n && active().length < MAXP; i++) { let nm, k = 0; do { nm = K.NAMES[Math.floor(Math.random() * K.NAMES.length)] + (k++ > 3 ? k : '') + ' 🤖'; } while (pl.some(o => !o.left && o.name === nm)); mkPlayer(nm, 'BOT', pickTeam(), true); } rosterDirty = true; }
+function removePlayer(p, why) {
+  for (const q of p.tr) trail[q] = 0; p.tr = []; p.left = true; p.on = false;
+  if (p.peer !== null) { net.to(p.peer, { t: 'no', why }); const n = p.peer; setTimeout(() => net.kick(n), 150); byPeer.delete(p.peer); p.peer = null; }
+  if (p.token) { byToken.delete(p.token); p.token = null; }
+  rosterDirty = true;
 }
-function ownedBy(team) { for (let q = 0; q < GN * GN; q += 5) if (own[q] === team + 1) return true; return false; }
 
 // ---------- board ----------
 function resetBoard() {
   own = new Int8Array(GN * GN); trail = new Int16Array(GN * GN); R = R0;
   for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const [x, y] = cellC(i, j); own[idx(i, j)] = Math.hypot(x - CX, y - CY) < R0 ? 0 : -1; }
-  TEAMS.forEach((tm, k) => {
-    const a = k * Math.PI / 2 + Math.PI / 4; tm.bx = CX + Math.cos(a) * 190; tm.by = CY + Math.sin(a) * 190;
-    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const [x, y] = cellC(i, j); if (Math.hypot(x - tm.bx, y - tm.by) < 62) own[idx(i, j)] = k + 1; }
-  });
+  sc = null;
 }
+// Every player gets their own small patch of team colour at a random place, spread out over the wafer.
 function startRound() {
-  resetBoard(); K.feed = []; winner = null;
-  for (const p of active()) { p.caps = 0; p.cuts = 0; placeNew(p); }
-  phase = 'count'; clock = 0;
-  K.log([['🧨 เริ่มรอบใหม่ ', K.C.gold2], `${active().length} คน · ${humans().length} คนจริง`]);
+  resetBoard(); K.feed = []; winner = null; endPct = null; evq.length = 0;
+  const act = active(); for (let i = act.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [act[i], act[j]] = [act[j], act[i]]; }
+  let live = 0; for (let q = 0; q < GN * GN; q++) if (own[q] === 0) live++;
+  const pr = clamp(Math.sqrt(0.14 * live / (Math.max(1, act.length) * Math.PI)), 1.6, 5), pts = [];
+  for (const p of act) {
+    let best = null, bd = -1;
+    for (let k = 0; k < 16; k++) {
+      const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * (R0 - 96 - pr * CELL), x = CX + Math.cos(a) * d, y = CY + Math.sin(a) * d;
+      let md = 1e9; for (const s of pts) md = Math.min(md, Math.hypot(x - s[0], y - s[1]));
+      if (md > bd) { bd = md; best = [x, y]; }
+    }
+    pts.push(best);
+    const [ci, cj] = cellOf(best[0], best[1]); [p.x, p.y] = cellC(ci, cj);
+    const rr = Math.ceil(pr);
+    for (let j = cj - rr; j <= cj + rr; j++) for (let i = ci - rr; i <= ci + rr; i++) {
+      if (i < 0 || j < 0 || i >= GN || j >= GN) continue;
+      const q = idx(i, j), d = Math.hypot(i - ci, j - cj);
+      if (own[q] >= 0 && d <= pr && (own[q] === 0 || d < 1.5)) own[q] = p.team + 1;
+    }
+    p.a = Math.atan2(CY - p.y, CX - p.x) + K.r(-0.9, 0.9); p.want = null; p.dead = 0; p.tr = []; p.wps = []; p.caps = 0; p.cuts = 0; p.hunt = null; p.lastIn = 0;
+  }
+  phase = 'count'; clock = 0; needKey = true; rosterDirty = true; setView();
+  K.log([['🧨 เริ่มรอบใหม่ ', K.C.gold2], `${act.length} คน · คนจริง ${humans().length}`]);
 }
-function toLobby() { phase = 'lobby'; resetBoard(); for (const p of active()) placeNew(p); }
+function toLobby() { phase = 'lobby'; winner = null; resetBoard(); for (const p of active()) { p.dead = 0; p.tr = []; p.lmove = false; } needKey = true; rosterDirty = true; setView(); }
+function endRound() {
+  phase = 'end'; clock = 0; sc = scores(); winner = sc[0]; endPct = [0, 0, 0, 0]; sc.forEach(s => endPct[s.k] = +s.pct.toFixed(1));
+  K.log([['🏆 ', K.C.gold2], [winner.name, winner.color], [` ชนะ! Yield ${winner.pct.toFixed(1)}%`, K.C.gold2]]);
+  for (let n = 0; n < 6; n++) K.burst(CX + K.r(-300, 300), CY + K.r(-250, 250), n % 2 ? K.C.gold2 : winner.color, 60, 320, 1.6);
+  for (let n = 0; n < 7; n++) setTimeout(() => shell(BW * (0.08 + Math.random() * 0.84), BH * (0.1 + Math.random() * 0.6), n % 2 ? GOLD : TEAMS[winner.k].rgb), n * 260);
+  endAt = 0; setView(); fillEnd();
+}
 
-const G = {
-  manual: true, duration: DUR,
-  init() {
-    resetBoard();
-    off = document.createElement('canvas'); off.width = GN; off.height = GN; offCtx = off.getContext('2d'); img = offCtx.createImageData(GN, GN);
-    gridLines = document.createElement('canvas'); gridLines.width = GN * CELL; gridLines.height = GN * CELL;
-    const g = gridLines.getContext('2d'); g.strokeStyle = 'rgba(10,0,20,0.35)'; g.lineWidth = 1;
-    for (let i = 0; i <= GN; i++) { g.beginPath(); g.moveTo(i * CELL + 0.5, 0); g.lineTo(i * CELL + 0.5, GN * CELL); g.moveTo(0, i * CELL + 0.5); g.lineTo(GN * CELL, i * CELL + 0.5); g.stroke(); }
-    if (+Q.get('bots')) addBots(+Q.get('bots'));
-  },
-  update(dt) {
-    // drop humans who have been gone for 60 s (their slot stays reserved for a reconnect until then)
-    const now = performance.now();
-    for (const p of pl) if (!p.bot && !p.left && !p.cid && p.awaySince && now - p.awaySince > 60000) {
-      p.left = true; for (const q of p.tr) trail[q] = 0; p.tr = [];
-      K.log([[p.name, TEAMS[p.team].color], [' ออกจากห้อง', 'rgba(255,230,190,0.6)', 400]]);
+// ---------- one simulation step (60 a second, driven by a worker timer so it keeps running in a background tab) ----------
+function step(dt) {
+  K.t += dt; const now = performance.now();
+  // people who closed the page: drop them from the lobby after a minute (their slot is kept during a round)
+  if (phase === 'lobby' || phase === 'end') for (const p of pl) if (!p.bot && !p.left && !p.on && p.awaySince && now - p.awaySince > 60000) {
+    p.left = true; if (p.token) { byToken.delete(p.token); p.token = null; } rosterDirty = true;
+    K.log([[p.name, TEAMS[p.team].color], [' ออกจากห้อง', 'rgba(255,230,190,0.6)', 400]]);
+  }
+  if (phase !== 'lobby' || online().length) lastBusy = now;
+  else if (now - lastBusy > IDLE_MS && !asleep) nap();
+  if (phase === 'lobby') return lobbyStep(dt);
+  if (phase === 'count') { clock += dt; if (clock >= 4) { phase = 'play'; clock = 0; } return; }
+  if (phase === 'end') { clock += dt; return; }
+  clock += dt; const t = clock;
+  if (t > DUR) return endRound();
+  const nr = t < 30 ? R0 : K.lerp(R0, R1, clamp((t - 30) / Math.max(20, DUR - 35), 0, 1));
+  if (nr < R - 1) {
+    R = nr;
+    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const q = idx(i, j); if (own[q] >= 0) { const [x, y] = cellC(i, j); if (Math.hypot(x - CX, y - CY) > R) { own[q] = -1; trail[q] = 0; } } }
+  }
+  if (Math.abs(t - 30) < dt / 2) K.log([['⚠ ', '#ff6b6b'], ['Edge exclusion ขยาย! ', '#ff6b6b'], 'die ขอบ wafer เริ่มหาย']);
+  for (const p of pl) {
+    if (p.left) continue;
+    if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) respawn(p); continue; }
+    // a bot, someone whose phone dropped, or someone who never touched the screen: steer for them
+    const auto = p.bot || (!p.on && now - p.awaySince > 3000) || (p.want === null && t > 5);
+    if (auto) brain(p, dt);
+    else if (p.want !== null) { const d = ((p.want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = TURN * dt; p.a += clamp(d, -tr, tr); }
+    p.x += Math.cos(p.a) * SPEED * dt; p.y += Math.sin(p.a) * SPEED * dt;
+    const [i, j] = cellOf(p.x, p.y);
+    if (i < 0 || j < 0 || i >= GN || j >= GN || own[idx(i, j)] < 0) { kill(p, null); continue; }
+    const q = idx(i, j), mine = own[q] === p.team + 1;
+    if (trail[q] && trail[q] - 1 !== p.id) {
+      const v = pl[trail[q] - 1];
+      if (v && v.team !== p.team && !v.dead) { p.cuts++; kill(v, p); }
     }
-    if (phase === 'lobby') { K.t += dt; lobbyWander(dt); return; }
-    if (phase === 'count') { clock += dt; K.t += dt; if (clock >= 4) { phase = 'play'; clock = 0; } return; }
-    if (phase === 'end') { K.t += dt; endAt += dt; return; }
-    clock += dt; K.t += dt;
-    const t = clock;
-    const nr = t < 30 ? R0 : K.lerp(R0, R1, K.clamp((t - 30) / (DUR - 35), 0, 1));
-    if (nr < R - 1) {
-      R = nr;
-      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const q = idx(i, j); if (own[q] >= 0) { const [x, y] = cellC(i, j); if (Math.hypot(x - CX, y - CY) > R) { own[q] = -1; trail[q] = 0; } } }
-    }
-    if (Math.abs(t - 30) < dt / 2) K.log([['⚠ ', '#ff6b6b'], ['Edge exclusion ขยาย! ', '#ff6b6b'], 'die ขอบ wafer เริ่มหาย']);
-    for (const p of pl) {
-      if (p.left) continue;
-      if (p.dead > 0) { p.dead -= dt; if (p.dead <= 0) respawn(p); continue; }
-      if (p.bot) brain(p, dt);
-      else if (p.want !== null) { const d = ((p.want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = TURN * dt; p.a += K.clamp(d, -tr, tr); }
-      p.x += Math.cos(p.a) * SPEED * dt; p.y += Math.sin(p.a) * SPEED * dt;
-      const [i, j] = cellOf(p.x, p.y);
-      if (i < 0 || j < 0 || i >= GN || j >= GN || own[idx(i, j)] < 0) { kill(p, null); continue; }
-      const q = idx(i, j), mine = own[q] === p.team + 1;
-      if (trail[q] && trail[q] - 1 !== p.id) {
-        const v = pl[trail[q] - 1];
-        if (v.team !== p.team && !v.dead) { p.cuts++; kill(v, p); }
-      }
-      if (mine) { if (p.tr.length) capture(p); }
-      else if (!trail[q]) { trail[q] = p.id + 1; p.tr.push(q); }
-    }
-    if (t > DUR) {
-      phase = 'end'; endAt = 0; winner = scores()[0];
-      K.log([['🏆 ', K.C.gold2], [winner.name, winner.color], [` ชนะ! Yield ${winner.pct.toFixed(1)}%`, K.C.gold2]]);
-      const tm = TEAMS[winner.k]; for (let n = 0; n < 4; n++) K.burst(tm.bx + K.r(-60, 60), tm.by + K.r(-60, 60), n % 2 ? K.C.gold2 : tm.color, 60, 320, 1.6);
-    }
-  },
-  draw(ctx) {
-    K.drawBg(ctx);
-    K.wafer(ctx, CX, CY, R0, { dies: 2, base: '#262b48', light: '#4d5a85', dark: '#0f1226', glow: 'rgba(255,190,60,0.35)', glowBlur: 50, rimW: 4, sheen: 0.4 + K.t * 0.03, gridColor: 'rgba(0,0,0,0)' });
-    const d = img.data, pulse = 0.5 + 0.5 * Math.sin(K.t * 6);
-    for (let q = 0; q < GN * GN; q++) {
-      const o = own[q], k = q * 4;
-      if (o > 0) { const c = TEAMS[o - 1].rgb, sh = ((q % GN) + ((q / GN) | 0)) % 2 ? 1 : 0.9; d[k] = c[0] * sh; d[k + 1] = c[1] * sh; d[k + 2] = c[2] * sh; d[k + 3] = 255; }
-      else { d[k] = 0; d[k + 1] = 0; d[k + 2] = 0; d[k + 3] = 0; }
-      if (trail[q] && pl[trail[q] - 1]) { const c = TEAMS[pl[trail[q] - 1].team].rgb; d[k] = c[0] * 0.6 + 100; d[k + 1] = c[1] * 0.6 + 100; d[k + 2] = c[2] * 0.6 + 100; d[k + 3] = 120 + 100 * pulse; }
-    }
-    offCtx.putImageData(img, 0, 0);
-    ctx.save(); ctx.beginPath(); ctx.arc(CX, CY, R0, 0, Math.PI * 2); ctx.clip();
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(off, GX, GY, GN * CELL, GN * CELL); ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(gridLines, GX, GY);
-    ctx.beginPath(); ctx.arc(CX, CY, R0 + 2, 0, Math.PI * 2); ctx.arc(CX, CY, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(50,0,10,0.78)'; ctx.fill();
-    ctx.restore();
-    if (R < R0 - 1) { ctx.save(); ctx.setLineDash([16, 10]); ctx.lineDashOffset = -K.t * 40; ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 4; ctx.shadowColor = '#ff4d5e'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
-    TEAMS.forEach(tm => { if (Math.hypot(tm.bx - CX, tm.by - CY) < R) { ctx.font = K.font(40, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(30,0,8,0.35)'; ctx.fillText(tm.zh, tm.bx, tm.by); } });
-    for (const p of pl) if (!p.left && !p.dead) drawPlayer(ctx, p);
-    for (const p of pl) if (!p.left && !p.dead) K.label(ctx, p.x, p.y - 20, p.name, p.bot ? 'rgba(255,240,220,0.75)' : TEAMS[p.team].color, p.bot ? 11 : 14, p.bot ? 500 : 700);
-    if (phase === 'lobby') drawLobby(ctx);
-    else K.howto(ctx, 'ลากนิ้วบนมือถือ · ออกจากสีทีม แล้ววนกลับบ้าน = ยึด die ข้างใน · ชนหางศัตรู = ตัดทิ้ง');
-    drawButtons(ctx);
-  },
-  overlay(ctx) {
-    if (phase === 'count') {
-      if (clock < 3) big(ctx, ['3', '2', '1'][Math.floor(clock)], 1 - (clock % 1));
-      else big(ctx, 'จุดประทัด! 点炮', 1 - (clock - 3), K.C.gold2, 90);
-    }
-    if (phase === 'end' && winner) big(ctx, `🏆 ${winner.name} ชนะ ${winner.pct.toFixed(1)}%`, 1, winner.color, 64);
-  },
-  info() {
-    const sc = scores(), hs = humans();
-    if (phase === 'lobby') {
-      const c = teamCounts();
-      return {
-        title: 'Firecracker Yield', sub: '鞭炮良率 · ONLINE · รอผู้เล่นสแกน QR',
-        stats: [{ k: 'ห้อง', v: code, c: K.C.gold2 }, { k: 'ผู้เล่นจริง', v: hs.length }, { k: 'บอท', v: active().length - hs.length }],
-        zone: 0, zoneLabel: 'รอเริ่มเกม · ' + (net.status === 'ready' ? 'ห้องเปิดแล้ว' : 'กำลังเปิดห้อง…') + (Net.turn() === 'on' ? ' · relay พร้อม' : Net.MODE === 'peer' ? ' · ไม่มี relay' : ''),
-        boardTitle: 'ผู้เล่นในห้อง (สุ่มทีม หาร 4)', boardUnit: 'ทีม', boardRows: 12,
-        board: TEAMS.map((tm, k) => ({ name: `${tm.name} ${tm.zh}`, color: tm.color, val: c[k] + ' คน' }))
-          .concat([...hs].reverse().slice(0, 8).map(p => ({ name: p.name, color: TEAMS[p.team].color, val: p.cid ? 'พร้อม' : 'หลุด…', tag: TEAMS[p.team].name, tagC: TEAMS[p.team].color, dead: !p.cid }))),
-      };
-    }
-    const top = active().sort((a, b) => b.caps - a.caps).slice(0, 4);
-    return {
-      title: 'Firecracker Yield', sub: `鞭炮良率 · ONLINE · ห้อง ${code} · ${hs.length} คนจริง`,
-      stats: [{ k: 'เวลาเหลือ', v: K.fmt(phase === 'play' ? DUR - clock : phase === 'count' ? DUR : 0) }, { k: 'นำอยู่', v: sc[0].name.replace('ทีม', ''), c: sc[0].color }, { k: 'Yield ทีมนำ', v: sc[0].pct.toFixed(0) + '%', c: sc[0].color }],
-      zone: (R0 - R) / (R0 - R1), zoneLabel: 'Edge exclusion ขยาย',
-      boardTitle: '% Yield ทีม · คนยึดเก่ง', boardUnit: 'yield / die', boardRows: 8,
-      board: sc.map(s => ({ name: `${s.name} ${s.zh}`, color: s.color, val: s.pct.toFixed(1) + '%' }))
-        .concat(top.map(p => ({ name: p.name, color: TEAMS[p.team].color, val: '+' + p.caps, tag: TEAMS[p.team].name, tagC: TEAMS[p.team].color, dead: p.dead > 0 }))),
-    };
-  },
-};
-
-function lobbyWander(dt) {
-  // in the lobby everyone just mills about on their own base so people can find their colour
-  for (const p of active()) {
-    const tm = TEAMS[p.team];
-    if (!p.bot && p.want !== null) { const d = ((p.want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; p.a += K.clamp(d, -TURN * dt, TURN * dt); }
-    else p.a += Math.sin(K.t * 0.7 + p.id) * 1.6 * dt;
-    p.x += Math.cos(p.a) * 40 * dt; p.y += Math.sin(p.a) * 40 * dt;
-    const dx = p.x - tm.bx, dy = p.y - tm.by, dd = Math.hypot(dx, dy);
-    if (dd > 50) { p.x = tm.bx + dx / dd * 50; p.y = tm.by + dy / dd * 50; if (p.bot || p.want === null) p.a = Math.atan2(-dy, -dx) + K.r(-0.6, 0.6); }
+    if (mine) { if (p.tr.length) capture(p); }
+    else if (!trail[q]) { trail[q] = p.id + 1; p.tr.push(q); }
   }
 }
+
+let lastBusy = performance.now(), asleep = false; const IDLE_MS = (+Q.get('idle') || 30) * 60000;
+function nap() {
+  asleep = true; net.close(); persist();
+  $('lbEmpty').innerHTML = 'ห้องพักอยู่ 😴<small>ไม่มีใครในห้องนานแล้ว · กดปุ่มใดก็ได้เพื่อเปิดห้องอีกครั้ง (รหัสห้องเดิม)</small>'; $('lbEmpty').style.opacity = 1; $('lbNet').textContent = '○ ห้องปิดชั่วคราว';
+  const wake = () => location.reload(); addEventListener('keydown', wake, { once: true }); addEventListener('pointerdown', wake, { once: true });
+}
+// ---------- lobby: everyone walks their glass bubble around the room from their phone ----------
+const avR = () => Math.round(clamp(Math.sqrt(FW * FH * 0.2 / Math.max(1, active().length) / Math.PI), 30, 76) / 2) * 2;
+function lobbyStep(dt) {
+  const act = active(), r = avR(), lab = r * 0.9;
+  for (const p of act) {
+    if (p.bot) { p.bt -= dt; if (p.bt <= 0) { p.bt = K.r(1, 4); p.lmove = Math.random() < 0.5; p.want = Math.random() < 0.5 ? Math.atan2(FH * 0.45 - p.ly, FW / 2 - p.lx) + K.r(-1, 1) : Math.random() * 6.2832; if (Math.random() < 0.08) p.emote = 1; } }
+    const k = Math.min(1, dt * 7);
+    if (p.lmove && p.want !== null) { p.lvx += (Math.cos(p.want) * 320 - p.lvx) * k; p.lvy += (Math.sin(p.want) * 320 - p.lvy) * k; }
+    else { p.lvx -= p.lvx * Math.min(1, dt * 4); p.lvy -= p.lvy * Math.min(1, dt * 4); }
+    p.lx += p.lvx * dt; p.ly += p.lvy * dt;
+    if (p.lx < r + 8) { p.lx = r + 8; p.lvx = Math.abs(p.lvx) * 0.4; } if (p.lx > FW - r - 8) { p.lx = FW - r - 8; p.lvx = -Math.abs(p.lvx) * 0.4; }
+    if (p.ly < r + 8) { p.ly = r + 8; p.lvy = Math.abs(p.lvy) * 0.4; } if (p.ly > FH - r - lab - 8) { p.ly = FH - r - lab - 8; p.lvy = -Math.abs(p.lvy) * 0.4; }
+    if (p.emote > 0) p.emote -= dt * 1.3;
+  }
+  // keep bubbles apart; the name tag hangs below each one, so they need more room up-down than left-right
+  const min = r * 2.25, ky = 0.72;
+  for (let i = 0; i < act.length; i++) for (let j = i + 1; j < act.length; j++) {
+    const a = act[i], b = act[j], dx = b.lx - a.lx, dy = (b.ly - a.ly) * ky, d = Math.hypot(dx, dy);
+    if (d < min) { const push = (min - d) * 0.5 * Math.min(1, dt * 30), ux = d > 0.01 ? dx / d : Math.cos(i * 2.4), uy = d > 0.01 ? dy / d : Math.sin(i * 2.4); a.lx -= ux * push; a.ly -= uy * push / ky; b.lx += ux * push; b.ly += uy * push / ky; }
+  }
+}
+// ---------- light ----------
+// Everything that glows is drawn additively ("lighter"), so light adds up the way real light does: where two orbs, a
+// firework and a beam overlap it gets brighter, not muddier. Sprites are drawn once and scaled when used, so a room that
+// grows from 5 to 100 people never redraws them.
+const EMO = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif', BR = 64, OPAD = 8, TFS = 26, sprites = new Map();
+const hot = v => Math.min(255, v + 110);
+function soft(r, g, b, core = 0.5) {                  // a soft round light, white-hot in the middle
+  const key = 's' + r + ',' + g + ',' + b + ',' + core; let c = sprites.get(key); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(' + hot(r) + ',' + hot(g) + ',' + hot(b) + ',1)'); gr.addColorStop(core * 0.35, 'rgba(' + r + ',' + g + ',' + b + ',0.85)');
+  gr.addColorStop(core, 'rgba(' + r + ',' + g + ',' + b + ',0.30)'); gr.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128); sprites.set(key, c); return c;
+}
+function star() {                                     // a four-point glint
+  let c = sprites.get('star'); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
+  for (const [sx, sy] of [[1, 0.09], [0.09, 1]]) { x.save(); x.translate(48, 48); x.scale(sx, sy); const gr = x.createRadialGradient(0, 0, 0, 0, 0, 48); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.beginPath(); x.arc(0, 0, 48, 0, 7); x.fill(); x.restore(); }
+  const gr = x.createRadialGradient(48, 48, 0, 48, 48, 12); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(36, 36, 24, 24);
+  sprites.set('star', c); return c;
+}
+// A glass ball lit from inside: dark body, colour pooling at the bottom, a bright rim, a soft window highlight and a hard glint.
+function orb(av, team) {
+  const key = 'o' + av + '|' + team; let c = sprites.get(key); if (c) return c;
+  const r = BR, S = (r + OPAD) * 2, d = 2, m = S / 2, [cr, cg, cb] = TEAMS[team].rgb, col = cr + ',' + cg + ',' + cb;
+  c = document.createElement('canvas'); c.width = c.height = S * d; const g = c.getContext('2d'); g.scale(d, d);
+  let gr = g.createRadialGradient(m, m - r * 0.2, r * 0.1, m, m, r); gr.addColorStop(0, 'rgba(52,16,30,0.80)'); gr.addColorStop(1, 'rgba(12,3,8,0.94)');
+  g.beginPath(); g.arc(m, m, r, 0, 7); g.fillStyle = gr; g.fill();
+  g.save(); g.clip();
+  g.globalCompositeOperation = 'lighter';
+  gr = g.createRadialGradient(m, m + r * 0.66, 0, m, m + r * 0.66, r * 1.2); gr.addColorStop(0, 'rgba(' + col + ',1)'); gr.addColorStop(0.42, 'rgba(' + col + ',0.40)'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  gr = g.createLinearGradient(0, m - r, 0, m + r * 0.15); gr.addColorStop(0, 'rgba(255,240,225,0.26)'); gr.addColorStop(1, 'rgba(255,240,225,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.globalCompositeOperation = 'source-over';
+  g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 10; g.shadowOffsetY = 4;
+  g.font = Math.round(r * 1.08) + 'px ' + EMO; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(P.AVATARS[av], m, m + r * 0.06);
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.globalCompositeOperation = 'lighter';
+  gr = g.createRadialGradient(m, m, r * 0.68, m, m, r); gr.addColorStop(0, 'rgba(' + col + ',0)'); gr.addColorStop(0.72, 'rgba(' + col + ',0.40)'); gr.addColorStop(1, 'rgba(' + hot(cr) + ',' + hot(cg) + ',' + hot(cb) + ',1)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = r * 0.05; g.lineCap = 'round'; g.beginPath(); g.arc(m, m, r * 0.86, Math.PI * 0.16, Math.PI * 0.42); g.stroke();
+  g.save(); g.translate(m - r * 0.36, m - r * 0.5); g.rotate(-0.62); g.scale(1, 0.48);
+  gr = g.createRadialGradient(0, 0, 0, 0, 0, r * 0.52); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r * 0.52, 0, 7); g.fill(); g.restore();
+  g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(m - r * 0.5, m - r * 0.56, r * 0.05, 0, 7); g.fill();
+  g.restore();
+  g.lineWidth = 1.5; g.strokeStyle = 'rgba(' + hot(cr) + ',' + hot(cg) + ',' + hot(cb) + ',0.9)'; g.beginPath(); g.arc(m, m, r - 0.75, 0, 7); g.stroke();
+  sprites.set(key, c); return c;
+}
+function nameTag(p) {
+  const live = p.on || p.bot ? 1 : 0, key = p.name + '|' + p.dept + '|' + p.team + '|' + live;
+  if (p.tag && p.tagKey === key) return p.tag;
+  const fs = TFS, d = 2, M = 14, mc = nameTag.m || (nameTag.m = document.createElement('canvas').getContext('2d')), col = TEAMS[p.team].color;
+  mc.font = '600 ' + fs + 'px Mitr'; const w1 = mc.measureText(p.name).width; mc.font = '600 ' + Math.round(fs * 0.56) + 'px Mitr'; const dp = p.dept.toUpperCase(), w2 = mc.measureText(dp).width + dp.length * 1.5;
+  const w = Math.ceil(Math.max(w1, w2) + fs * 1.3), h = Math.ceil(fs * 2.05);
+  const c = document.createElement('canvas'); c.width = (w + M * 2) * d; c.height = (h + M * 2) * d; const g = c.getContext('2d'); g.scale(d, d); g.translate(M, M);
+  g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 10; g.shadowOffsetY = 3; K.rr(g, 0, 0, w, h, h / 2); g.fillStyle = 'rgba(12,4,9,0.88)'; g.fill(); g.shadowOffsetY = 0;
+  g.save(); g.clip(); const gr = g.createLinearGradient(0, 0, 0, h * 0.6); gr.addColorStop(0, 'rgba(255,255,255,0.20)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.restore();
+  g.shadowColor = col; g.shadowBlur = live ? 12 : 0; g.lineWidth = 1.6; g.strokeStyle = col; g.globalAlpha = live ? 0.95 : 0.35; K.rr(g, 0, 0, w, h, h / 2); g.stroke(); g.globalAlpha = 1; g.shadowBlur = 0;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 ' + fs + 'px Mitr'; g.fillStyle = live ? '#fffaf0' : 'rgba(255,248,234,0.45)'; g.fillText(p.name, w / 2, h * 0.36);
+  g.font = '600 ' + Math.round(fs * 0.56) + 'px Mitr'; g.fillStyle = col; try { g.letterSpacing = '1.5px'; } catch { } g.fillText(dp, w / 2, h * 0.76);
+  c.lw = w + M * 2; c.lh = h + M * 2; c.m = M; p.tag = c; p.tagKey = key; return c;
+}
+const GOLD = [255, 214, 110], rgbOf = col => (TEAMS.find(t => t.color === col) || { rgb: GOLD }).rgb;
+const lparts = [];
+function lobbyFx(x, y, color, n) { const c = rgbOf(color); for (let i = 0; i < n; i++) { const a = Math.random() * 6.2832, s = K.r(60, 280); lparts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: K.r(0.5, 1.2), max: 1.2, c: i % 3 ? c : GOLD }); } }
+
+// The stage behind the panels: warm haze, four slow spot beams, fireworks, floating gold dust. Drawn small (960x540) and
+// stretched, which costs little and keeps the light soft.
+const bgc = $('bgfx').getContext('2d'), BH = 540, dust = [], sparks = [], flashes = []; let BW = 960;
+const DUSTC = [[255, 200, 110], [255, 150, 70], [255, 90, 80], [255, 225, 170], [255, 120, 150]];
+for (let i = 0; i < 80; i++) dust.push({ x: Math.random() * BW, y: Math.random() * BH, s: 2.5 + Math.random() ** 2 * 24, a: 0.07 + Math.random() * 0.22, vy: 3 + Math.random() * 10, ph: Math.random() * 6.28, c: DUSTC[i % 5] });
+let nextShell = 1.2;
+function shell(x = BW * (0.1 + Math.random() * 0.8), y = BH * (0.1 + Math.random() * 0.5), c = Math.random() < 0.4 ? GOLD : TEAMS[(Math.random() * 4) | 0].rgb) {
+  if (sparks.length > 420) return;
+  const n = 34 + ((Math.random() * 24) | 0), sp = 70 + Math.random() * 70;
+  for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + Math.random() * 0.2, v = sp * (0.5 + Math.random() * 0.55); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9 + Math.random() * 0.8, max: 1.7, c: i % 4 ? c : [255, 240, 210] }); }
+  flashes.push({ x, y, t: 0.4, c });
+}
+function drawStage(now, dt, k = 1) {
+  const g = bgc, t = now / 1000;
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, BW, BH);
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = 0.55 * k; g.drawImage(soft(255, 140, 60, 0.7), BW * 0.5 - 430, -340, 860, 580);
+  g.globalAlpha = 0.34 * k; g.drawImage(soft(255, 50, 70, 0.7), -300, BH * 0.3, 680, 560); g.drawImage(soft(255, 170, 40, 0.7), BW - 400, -220, 640, 500);
+  g.globalAlpha = 0.22 * k; g.drawImage(soft(190, 40, 120, 0.7), BW * 0.45, BH * 0.55, 560, 420);
+  for (let i = 0; i < 4; i++) {
+    const c = i % 2 ? '255,120,90' : '255,205,130', gr = g.createLinearGradient(0, 0, 0, BH * 1.25);
+    gr.addColorStop(0, 'rgba(' + c + ',0.34)'); gr.addColorStop(0.5, 'rgba(' + c + ',0.10)'); gr.addColorStop(1, 'rgba(' + c + ',0)');
+    g.save(); g.translate(BW * (0.14 + i * 0.24), -30); g.rotate(Math.sin(t * 0.23 + i * 1.9) * 0.36 + (i - 1.5) * 0.08);
+    g.fillStyle = gr; g.globalAlpha = (0.75 + 0.25 * Math.sin(t * 0.9 + i)) * k; g.beginPath(); g.moveTo(-9, 0); g.lineTo(9, 0); g.lineTo(150, BH * 1.25); g.lineTo(-150, BH * 1.25); g.closePath(); g.fill();
+    g.globalAlpha = 0.9; g.drawImage(soft(255, 220, 170, 0.4), -46, -16, 92, 92); g.restore();
+  }
+  nextShell -= dt; if (nextShell <= 0) { shell(); nextShell = 1.4 + Math.random() * 2.6; }
+  for (const f of flashes) { f.t -= dt; g.globalAlpha = Math.max(0, f.t / 0.4) * 0.75; g.drawImage(soft(f.c[0], f.c[1], f.c[2], 0.6), f.x - 220, f.y - 220, 440, 440); }
+  for (const q of sparks) {
+    q.life -= dt; const k = 1 - 1.5 * dt; q.vx *= k; q.vy = q.vy * k + 46 * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    const a = Math.max(0, q.life / q.max), z = 3 + a * 9; g.globalAlpha = Math.min(1, a * 1.8); const sp = soft(q.c[0], q.c[1], q.c[2], 0.45);
+    g.drawImage(sp, q.x - z, q.y - z, z * 2, z * 2); g.globalAlpha *= 0.5; g.drawImage(sp, q.x - q.vx * 0.05 - z * 0.7, q.y - q.vy * 0.05 - z * 0.7, z * 1.4, z * 1.4); g.drawImage(sp, q.x - q.vx * 0.1 - z * 0.45, q.y - q.vy * 0.1 - z * 0.45, z * 0.9, z * 0.9);
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].life <= 0) sparks.splice(i, 1);
+  for (let i = flashes.length - 1; i >= 0; i--) if (flashes[i].t <= 0) flashes.splice(i, 1);
+  for (const d of dust) {
+    d.y -= d.vy * dt; d.x += Math.sin(t * 0.4 + d.ph) * 5 * dt; if (d.y < -30 || d.x > BW + 30) { d.y = d.y < -30 ? BH + 30 : d.y; d.x = Math.random() * BW; }
+    g.globalAlpha = d.a * (0.55 + 0.45 * Math.sin(t * 1.1 + d.ph)); g.drawImage(soft(d.c[0], d.c[1], d.c[2], 0.5), d.x - d.s, d.y - d.s, d.s * 2, d.s * 2);
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+}
+let lobbyOn = true, lastLF = performance.now();
+function lobbyFrame(now) {
+  requestAnimationFrame(lobbyFrame);
+document.fonts.ready.then(() => setTimeout(layout, 0));
+  const dt = Math.min(0.05, (now - lastLF) / 1000); lastLF = now;
+  if (!lobbyOn) return;
+  drawStage(now, dt);
+  const g = $('fld').getContext('2d'); g.clearRect(0, 0, FW, FH);
+  const act = active().sort((a, b) => a.ly - b.ly), r = avR(), ts = clamp(r * 0.5, 15, 30) / TFS, S = (BR + OPAD) * 2 * (r / BR);
+  let made = 0;
+  // 1: light. Each ball throws its colour on the floor and wears a halo.
+  g.globalCompositeOperation = 'lighter';
+  for (const p of act) {
+    const age = (now - p.born) / 1000, live = p.on || p.bot ? 1 : 0.3;
+    p._pop = age < 0.5 ? Math.max(0.05, 1 + Math.sin(age / 0.5 * Math.PI) * 0.35 - (1 - age / 0.5)) : 1;
+    p._y = p.ly + Math.sin(now / 520 + p.id * 1.7) * r * 0.07 - (p.emote > 0 ? Math.abs(Math.sin(p.emote * Math.PI * 2)) * r * 0.9 : 0);
+    const sp = soft(TEAMS[p.team].rgb[0], TEAMS[p.team].rgb[1], TEAMS[p.team].rgb[2], 0.6), lift = 1 - Math.min(0.6, (p.ly - p._y) / (r * 2));
+    g.globalAlpha = 0.85 * live * lift; g.drawImage(sp, p.lx - r * 2.3, p.ly + r * 1.0 - r * 0.55, r * 4.6, r * 1.1);
+    const hs = r * 3.5 * p._pop * (1 + 0.05 * Math.sin(now / 640 + p.id)); g.globalAlpha = 0.62 * live; g.drawImage(sp, p.lx - hs / 2, p._y - hs / 2, hs, hs);
+    if (age < 0.9) { const k = age / 0.9, z = r * (1.5 + k * 5); g.globalAlpha = (1 - k) * 0.9; g.drawImage(sp, p.lx - z / 2, p._y - z / 2, z, z); }      // arrival flash
+  }
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  // 2: the glass balls and their name tags, back to front
+  for (const p of act) {
+    if ((!sprites.has('o' + p.av + '|' + p.team) || !p.tag) && made++ > 3) continue;       // a crowd arriving together: a few new sprites per frame
+    const Sz = S * p._pop; g.globalAlpha = p.on || p.bot ? 1 : 0.45; g.drawImage(orb(p.av, p.team), p.lx - Sz / 2, p._y - Sz / 2, Sz, Sz); g.globalAlpha = 1;
+    const t = nameTag(p); g.drawImage(t, p.lx - t.lw * ts / 2, p.ly + r * 0.84 - t.m * ts, t.lw * ts, t.lh * ts);
+  }
+  // 3: glints, rings and sparks on top
+  g.globalCompositeOperation = 'lighter';
+  const st = star();
+  for (const p of act) {
+    const tw = Math.pow(Math.max(0, Math.sin(now / 900 + p.id * 2.1)), 16);
+    if (tw > 0.03 && (p.on || p.bot)) { const z = r * (0.5 + tw * 0.9); g.globalAlpha = tw; g.drawImage(st, p.lx - r * 0.5 - z / 2, p._y - r * 0.56 - z / 2, z, z); }
+    if (p.emote > 0) { const c = TEAMS[p.team].rgb, z = r * (2.4 + (1 - p.emote) * 3.2); g.globalAlpha = Math.max(0, p.emote) * 0.4; g.drawImage(soft(c[0], c[1], c[2], 0.8), p.lx - z / 2, p._y - z / 2, z, z); }
+  }
+  for (const q of lparts) { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 240 * dt; const a = Math.max(0, q.life / q.max), z = 5 + a * 12; g.globalAlpha = Math.min(1, a * 1.5); g.drawImage(soft(q.c[0], q.c[1], q.c[2], 0.45), q.x - z, q.y - z, z * 2, z * 2); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  for (let i = lparts.length - 1; i >= 0; i--) if (lparts[i].life <= 0) lparts.splice(i, 1);
+}
+let chipSig = '', chipAt = 0, idleNet = true, lastHi = 0;
+function lobbyDom() {
+  const t = performance.now(); if (t - chipAt < 250) return; chipAt = t;
+  // while people are arriving, look for new server instances more often: a crowd makes the platform start more of them
+  if (idleNet) net.pace = t - lastHi < 20000 ? 700 : 2000;
+  const act = active(), tc = teamCounts(), dm = {};
+  for (const p of act) if (!p.bot) dm[p.dept] = (dm[p.dept] || 0) + 1;
+  const ds = Object.entries(dm).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const sig = act.length + '|' + tc.join() + '|' + ds.map(d => d.join(':')).join() + '|' + code + '|' + net.status;
+  if (sig === chipSig) return; chipSig = sig;
+  if (asleep) return;
+  $('lbN').textContent = act.length; $('lbEmpty').style.opacity = act.length ? 0 : 1; $('lbCode').textContent = code;
+  const hue = s => 'hsl(' + (P.hash(s) % 360) + ' 85% 66%)';
+  const nd = LW > 2100 ? 6 : LW > 1800 ? 4 : 3;
+  $('lbChips').innerHTML = `<div class="teams">` + TEAMS.map((tm, k) => `<div class="seg" style="--c:${tm.color}"><i></i><span>${tm.name} ${tm.zh}</span><b>${tc[k]}</b></div>`).join('') + `</div>` +
+    (ds.length ? `<div class="depts">` + ds.slice(0, nd).map(([d, n]) => `<div class="dep" style="--c:${hue(d)}"><i></i><span>${d.toUpperCase()}</span><b>${n}</b></div>`).join('') + (ds.length > nd ? `<div class="dep more">+${ds.length - nd}</div>` : '') + `</div>` : '');
+  $('lbNet').textContent = net.status === 'ready' ? `● ห้องเปิดแล้ว · ออนไลน์ ${online().length} เครื่อง` : '○ กำลังเปิดห้อง…';
+}
+function setView() {
+  lobbyOn = phase === 'lobby'; $('lobby').classList.toggle('off', !lobbyOn); $('endov').classList.toggle('off', phase !== 'end');
+  // In the lobby: look for server instances often and keep our connections young. During a round: still look (so a phone
+  // that reconnects finds us) but leave working connections alone; they were renewed just before the round started.
+  idleNet = phase === 'lobby' || phase === 'end'; net.pace = idleNet ? 2000 : 7000; net.minSwap = idleNet ? 45 : 250;
+  document.title = lobbyOn ? 'Firecracker Yield · Lobby' : 'Firecracker Yield · LIVE';
+}
+function fillEnd() {
+  $('enWin').innerHTML = `🏆 <span style="color:${winner.color}">${winner.name} ${winner.zh}</span> ชนะ!`;
+  $('enBars').innerHTML = sc.map(s => `<div class="bar" style="--c:${s.color}"><span style="color:${s.color}">${s.name} ${s.zh}</span><u><i style="width:0%"></i></u><b>${s.pct.toFixed(1)}%</b></div>`).join('');
+  const mx = Math.max(1, sc[0].pct); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#enBars i').forEach((el, i) => el.style.width = (sc[i].pct / mx * 100) + '%')));
+  const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  $('enTop').innerHTML = active().sort((a, b) => b.caps - a.caps).slice(0, 5).map((p, i) => `<span>${['🥇', '🥈', '🥉', '4', '5'][i]} <span style="color:${TEAMS[p.team].color}">${esc(p.name)}</span><b>+${p.caps}</b></span>`).join('');
+}
+
+// ---------- match rules (unchanged idea: loop out, come home, cut enemy trails) ----------
 function scores() {
   const c = [0, 0, 0, 0]; let live = 0;
   for (let q = 0; q < GN * GN; q++) { if (own[q] >= 0) live++; if (own[q] > 0) c[own[q] - 1]++; }
@@ -224,53 +453,53 @@ function capture(p) {
   for (let i = 0; i < GN; i++) for (const q of [idx(i, 0), idx(i, GN - 1), idx(0, i), idx(GN - 1, i)]) if (!seen[q] && own[q] !== team) { seen[q] = 1; st.push(q); }
   while (st.length) {
     const q = st.pop(), i = q % GN, j = (q / GN) | 0;
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= GN || nj >= GN) continue;
-      const n = idx(ni, nj); if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); }
-    }
+    if (i + 1 < GN) { const n = q + 1; if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); } }
+    if (i > 0) { const n = q - 1; if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); } }
+    if (j + 1 < GN) { const n = q + GN; if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); } }
+    if (j > 0) { const n = q - GN; if (!seen[n] && own[n] !== team) { seen[n] = 1; st.push(n); } }
   }
   let gained = 0;
   for (let q = 0; q < GN * GN; q++) if (!seen[q] && own[q] >= 0 && own[q] !== team) { own[q] = team; gained++; if (trail[q]) { const v = pl[trail[q] - 1]; if (v && v.team !== p.team && !v.dead) kill(v, p); } }
-  gained += p.tr.length;
-  p.caps += gained; p.tr = []; p.wps = [];
-  if (p.cid) net.send(p.cid, { t: 'cap', n: gained });
+  gained += p.tr.length; p.caps += gained; p.tr = []; p.wps = [];
+  if (gained > 0) evq.push(['c', p.id, gained]);
   if (gained > 12) {
     K.burst(p.x, p.y, TEAMS[p.team].color, 34, 260, 1.1); K.burst(p.x, p.y, K.C.gold2, 20, 200, 0.9); K.burst(p.x, p.y, '#fff', 8, 120, 0.5);
     K.pop(p.x, p.y - 26, `+${gained} die`, TEAMS[p.team].color, 24);
+    if (gained > 40) shell(p.x / 2, p.y / 2, TEAMS[p.team].rgb);
     K.log([[p.name, TEAMS[p.team].color], [' ยึด ', 'rgba(255,230,190,0.8)', 400], [`+${gained} die`, K.C.gold2], [`  ให้${TEAMS[p.team].name}`, 'rgba(255,230,190,0.6)', 400]]);
   }
 }
 function kill(v, by) {
   for (const q of v.tr) trail[q] = 0; v.tr = []; v.wps = [];
   v.dead = 3; K.burst(v.x, v.y, TEAMS[v.team].color, 18, 180); K.burst(v.x, v.y, '#fff', 8, 120);
-  if (v.cid) net.send(v.cid, { t: 'die', by: by ? by.name : null });
+  evq.push(['k', v.id, by ? by.id : -1]);
   if (by) { K.log([[by.name, TEAMS[by.team].color], [' ตัดหาง ', '#ff9aa5', 500], [v.name, TEAMS[v.team].color], ['  ปัง!', 'rgba(255,230,190,0.6)', 400]]); K.pop(v.x, v.y - 22, 'ปัง!', '#fff', 28); }
   else K.log([[v.name, TEAMS[v.team].color], [' หลุดขอบ wafer', 'rgba(255,230,190,0.75)', 400]]);
 }
 function respawn(p) {
-  const tm = TEAMS[p.team], cells = [];
-  for (let q = 0; q < GN * GN; q += 7) if (own[q] === p.team + 1) { const [x, y] = cellC(q % GN, (q / GN) | 0); if (Math.hypot(x - CX, y - CY) < R - 40) cells.push(q); }
+  const cells = [];
+  for (let q = (Math.random() * 5) | 0; q < GN * GN; q += 5) if (own[q] === p.team + 1) { const [x, y] = cellC(q % GN, (q / GN) | 0); if (Math.hypot(x - CX, y - CY) < R - 36) cells.push(q); }
   if (cells.length) { const q = K.pick(cells); [p.x, p.y] = cellC(q % GN, (q / GN) | 0); }
   else {
-    // the team lost all its land: re-seed a small base inside the living wafer so they can get back in
-    p.x = CX + (tm.bx - CX) * 0.3; p.y = CY + (tm.by - CY) * 0.3;
+    // the team has no land left inside the wafer: give this player a fresh small patch at a random spot
+    const a = Math.random() * 6.2832, d = Math.sqrt(Math.random()) * Math.max(30, R - 70); p.x = CX + Math.cos(a) * d; p.y = CY + Math.sin(a) * d;
     const [ci, cj] = cellOf(p.x, p.y);
-    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) if (own[idx(i, j)] === 0) own[idx(i, j)] = p.team + 1;
+    for (let j = cj - 2; j <= cj + 2; j++) for (let i = ci - 2; i <= ci + 2; i++) if (i >= 0 && j >= 0 && i < GN && j < GN && own[idx(i, j)] >= 0 && Math.hypot(i - ci, j - cj) < 2.4) own[idx(i, j)] = p.team + 1;
   }
-  p.a = Math.atan2(CY - p.y, CX - p.x); p.want = null; p.dead = 0; p.tr = []; p.wps = [];
+  p.a = Math.atan2(CY - p.y, CX - p.x) + K.r(-1, 1); p.dead = 0; p.tr = []; p.wps = []; p.hunt = null;
+  if (p.want !== null) p.want = p.a;
 }
 function brain(p, dt) {
   const [i, j] = cellOf(p.x, p.y), inside = own[idx(i, j)] === p.team + 1;
   p.think -= dt;
   if (p.think <= 0) {
-    p.think = 0.25;
-    let best = null, bd = 55;
+    p.think = 0.25; let best = null, bd = 55;
     for (const o of pl) if (!o.left && !o.dead && o.team !== p.team && o.tr.length > 6 && K.rand() < 0.5) {
       for (let k = 0; k < o.tr.length; k += 3) { const [x, y] = cellC(o.tr[k] % GN, (o.tr[k] / GN) | 0), d = Math.hypot(x - p.x, y - p.y); if (d < bd) { bd = d; best = [x, y]; } }
     }
     p.hunt = best;
+    if (p.tr.length > 4) for (const o of pl) if (!o.left && !o.dead && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 55 && K.rand() < 0.3) { p.wps = []; break; }
   }
-  if (p.tr.length > 4) for (const o of pl) if (!o.left && !o.dead && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 55 && K.rand() < 0.05) p.wps = [];
   let tx, ty;
   if (p.hunt && p.tr.length < 30) [tx, ty] = p.hunt;
   else {
@@ -291,144 +520,248 @@ function brain(p, dt) {
     if (Math.hypot(tx - p.x, ty - p.y) < 10) p.wps.shift();
   }
   if (Math.hypot(p.x - CX, p.y - CY) > R - 30) { tx = CX; ty = CY; p.wps = []; }
-  const want = Math.atan2(ty - p.y, tx - p.x);
-  const d = ((want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = 5 * dt;
-  p.a += K.clamp(d, -tr, tr);
+  const want = Math.atan2(ty - p.y, tx - p.x), d = ((want - p.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI, tr = 5 * dt;
+  p.a += clamp(d, -tr, tr);
 }
+
+// ---------- what goes out to the phones ----------
+function netTick(now) {
+  if (net.status !== 'ready') return;
+  if (now - sendAt >= 1000 / HZ - 4) {
+    sendAt = now;
+    if (net.buffered() < 300000) {
+      const act = active(); let st;
+      if (phase === 'lobby') st = { phase: 0, time: 0, zone: 0, own: null, players: act.map(p => ({ id: p.id, x: p.lx / FW * 65535, y: p.ly / FH * 65535, a: p.want || 0, f: (p.lmove ? 2 : 0) | (p.emote > 0 ? 4 : 0) | (p.on || p.bot ? 0 : 8) })) };
+      else if (phase === 'end') st = { phase: 3, time: 0, zone: R / CELL, own: null, players: [] };
+      else st = { phase: P.PH[phase], time: phase === 'play' ? DUR - clock : Math.max(0, 3 - clock), zone: R / CELL, own, trail,
+        players: act.map(p => ({ id: p.id, x: (p.x - GX) / CELL * 256, y: (p.y - GY) / CELL * 256, a: p.a, f: (p.dead > 0 ? 1 : 0) | (p.on || p.bot ? 0 : 8) })) };
+      const full = st.own && (needKey && now - keyAt > 350 || now - keyAt > 2000);
+      if (full) { needKey = false; keyAt = now; }
+      net.bcast(encode(st, full));
+      if (evq.length) { net.all({ t: 'ev', e: evq.splice(0, 40) }); evq.length = 0; }
+    }
+  }
+  if (rosterDirty && now - rosterAt > 450) {
+    rosterDirty = false; rosterAt = now;
+    net.all(rosterMsg());
+    if (now - saveAt > 800) { saveAt = now; persist(); }
+  }
+  if (now - scoreAt > 1000 && (phase === 'play' || phase === 'end' || phase === 'count')) {
+    scoreAt = now; if (phase !== 'end') sc = scores();
+    const pct = [0, 0, 0, 0]; sc.forEach(s => pct[s.k] = +s.pct.toFixed(1));
+    net.all({ t: 'sc', pct, win: phase === 'end' && winner ? winner.k : -1, s: active().filter(p => p.caps || p.cuts).map(p => [p.id, p.caps, p.cuts]) });
+  }
+  if (admins.size && now - adsAt > 1000) {
+    adsAt = now; const m = adminState();
+    for (const n of admins) net.to(n, m);
+  }
+}
+const rosterMsg = () => ({ t: 'ro', code, dur: DUR, lock: locked, fa: +(FW / FH).toFixed(3), pl: active().map(p => [p.id, p.name, p.dept, p.team, p.bot ? 1 : 0, p.on || p.bot ? 1 : 0, p.av]) });
+const adminState = () => ({ t: 'ads', ph: phase, tl: phase === 'play' ? Math.ceil(DUR - clock) : 0, n: active().length, hu: humans().length, on: online().length, bots: active().length - humans().length,
+  dur: DUR, lock: locked, code, tc: teamCounts(), relay: { inst: net.info(), swaps: net.swaps, drops: net.drops }, hz: simHz });
+
+// ---------- admin page commands (checked against this screen's PIN) ----------
+let pinBad = 0, pinLock = 0;
+function admin(n, m) {
+  const now = performance.now();
+  if (now < pinLock) return net.to(n, { t: 'adm', ok: 0, why: 'pin' });
+  if (String(m.k) !== saved.pin) { if (++pinBad >= 8) { pinBad = 0; pinLock = now + 60000; } return net.to(n, { t: 'adm', ok: 0, why: 'pin' }); }
+  if (!admins.has(n)) { admins.add(n); net.to(n, rosterMsg()); }
+  const r = act(m.c, m); net.to(n, { t: 'adm', ok: 1, c: m.c, r }); net.to(n, adminState());
+}
+function act(c, m = {}) {
+  if (c === 'hello') return 1;
+  if (c === 'start' && phase === 'lobby') { if (!active().length) addBots(8); go(); }
+  else if (c === 'stop' && (phase === 'play' || phase === 'count')) { phase = 'play'; clock = DUR + 1; }
+  else if (c === 'lobby' && phase === 'end') toLobby();
+  else if (c === 'shuffle' && phase === 'lobby') shuffleTeams();
+  else if (c === 'bots' && phase === 'lobby') addBots(clamp(+m.n || 4, 1, 60));
+  else if (c === 'nobots' && phase === 'lobby') { for (const p of pl) if (p.bot && !p.left) { p.left = true; p.tr = []; } rosterDirty = true; }
+  else if (c === 'kick') { const p = pl[+m.id]; if (p && !p.left) removePlayer(p, 'kicked'); }
+  else if (c === 'move' && phase === 'lobby') { const p = pl[+m.id]; if (p && !p.left && m.team >= 0 && m.team < 4) { p.team = +m.team; if (p.peer !== null) net.to(p.peer, { t: 'you', id: p.id, team: p.team, name: p.name, dept: p.dept, av: p.av }); rosterDirty = true; rosterAt = 0; } }
+  else if (c === 'dur') { DUR = clamp(+m.v || 150, 20, 180); rosterDirty = true; persist(); }
+  else if (c === 'lock') { locked = !!m.v; rosterDirty = true; }
+  else if (c === 'reset' && phase === 'lobby') { for (const p of pl) if (!p.left) removePlayer(p, 'reset'); }
+  else return 0;
+  return 1;
+}
+// Before a round, make sure every connection it depends on is young enough to outlive it (they are cut at ~5 minutes):
+// renew ours, and ask the phones on an instance we could not renew to move to a fresh one.
+let starting = false;
+async function go() {
+  if (starting) return; starting = true;
+  try { const old = await net.freshen(90, 8); for (const iid of old) net.toInstance(iid, { t: 'mv' }); if (old.length) await new Promise(r => setTimeout(r, 1500)); } catch { }
+  starting = false; if (phase === 'lobby') startRound();
+}
+
+// ---------- QR codes ----------
+const here = location.origin + location.pathname.replace(/[^/]*$/, ''), wsq = Q.get('ws') ? '&ws=' + encodeURIComponent(Q.get('ws')) : '';
+const joinURL = () => here + 'play.html?r=' + code + wsq;
+function drawQR(cv, text) {
+  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), s = Math.floor(cv.width / (n + 2)), o = Math.floor((cv.width - n * s) / 2), g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#1a0509';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(o + k * s, o + r * s, s, s);
+}
+function makeQR() { drawQR($('qrc'), joinURL()); $('lbUrl').textContent = (here + 'play.html').replace(/^https?:\/\//, ''); chipSig = ''; }   // the room code is typed on the join page
+function adminPop(on) {
+  const el = $('adminpop'); if (on === undefined) on = !el.classList.contains('on');
+  el.classList.toggle('on', on); if (!on) return;
+  const u = here + 'yield-admin.html?r=' + code + '&k=' + saved.pin + wsq; drawQR($('adq'), u); $('adPin').textContent = saved.pin; $('adUrl').textContent = (here + 'yield-admin.html').replace(/^https?:\/\//, '') + ' · ห้อง ' + code;
+}
+
+// ---------- arena drawing (during the round) ----------
+let off, offCtx, img, gridLines;
+const G = {
+  manual: true, duration: DUR,
+  init() {
+    resetBoard();
+    off = document.createElement('canvas'); off.width = GN; off.height = GN; offCtx = off.getContext('2d'); img = offCtx.createImageData(GN, GN);
+    gridLines = document.createElement('canvas'); gridLines.width = GN * CELL; gridLines.height = GN * CELL;
+    const g = gridLines.getContext('2d'); g.strokeStyle = 'rgba(10,0,20,0.35)'; g.lineWidth = 1;
+    for (let i = 0; i <= GN; i++) { g.beginPath(); g.moveTo(i * CELL + 0.5, 0); g.lineTo(i * CELL + 0.5, GN * CELL); g.moveTo(0, i * CELL + 0.5); g.lineTo(GN * CELL, i * CELL + 0.5); g.stroke(); }
+    for (const r of saved.roster || []) { if (pl.some(o => P.norm(o.name) === P.norm(r[0]))) continue; const p = mkPlayer(r[0], r[1], r[2] & 3, false); p.token = r[3]; p.av = r[4] | 0; p.awaySince = performance.now(); byToken.set(p.token, p); }
+    if (+Q.get('bots')) addBots(+Q.get('bots'));
+    setView(); makeQR();
+  },
+  update() { },
+  // The same dark stage and light show as the lobby, across the whole screen.
+  bg(ctx) {
+    if (lobbyOn && G._warm) { ctx.fillStyle = '#120204'; ctx.fillRect(0, 0, K.W, K.H); return; }
+    const now = performance.now(), sdt = Math.min(0.05, (now - (G._lt || now)) / 1000); G._lt = now; drawStage(now, sdt, 0.5);
+    if (G._bgH !== K.H) { G._bgH = K.H; const gr = ctx.createLinearGradient(0, 0, 0, K.H); gr.addColorStop(0, '#1d0811'); gr.addColorStop(0.5, '#0e040a'); gr.addColorStop(1, '#050104'); G._bg = gr; }
+    ctx.fillStyle = G._bg; ctx.fillRect(0, 0, K.W, K.H);
+    ctx.drawImage($('bgfx'), 0, 0, K.W, K.H);
+    // how-to ribbon, centred under the wafer
+    const txt = 'ลากนิ้วบนมือถือเพื่อเลี้ยว · ออกจากสีทีม แล้ววนกลับบ้าน = ยึด die ข้างใน · ชนหางศัตรู = ตัดทิ้ง';
+    ctx.font = K.font(19, 500); const tw = ctx.measureText(txt).width + 64, x = K.AW / 2 - tw / 2, y = K.H - 62;
+    K.rr(ctx, x, y, tw, 40, 20); ctx.fillStyle = 'rgba(14,4,9,0.78)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,226,180,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = K.C.cream; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, K.AW / 2, y + 21);
+  },
+  // The wafer as a lit glass disc (drawn inside the centred 1400x1080 arena box).
+  draw(ctx) {
+    if (lobbyOn && G._warm) return;
+    G._warm = true;
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.3; ctx.drawImage(soft(255, 150, 60, 0.8), CX - R0 * 1.4, CY - R0 * 1.4, R0 * 2.8, R0 * 2.8); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    const d = img.data, pulse = 0.5 + 0.5 * Math.sin(K.t * 6);
+    for (let q = 0; q < GN * GN; q++) {
+      const o = own[q], k = q * 4;
+      if (o > 0) { const c = TEAMS[o - 1].rgb, sh = ((q % GN) + ((q / GN) | 0)) % 2 ? 1 : 0.9; d[k] = c[0] * sh; d[k + 1] = c[1] * sh; d[k + 2] = c[2] * sh; d[k + 3] = 255; }
+      else { d[k] = 0; d[k + 1] = 0; d[k + 2] = 0; d[k + 3] = 0; }
+      const t = trail[q]; if (t && pl[t - 1]) { const c = TEAMS[pl[t - 1].team].rgb; d[k] = c[0] * 0.4 + 153; d[k + 1] = c[1] * 0.4 + 153; d[k + 2] = c[2] * 0.4 + 153; d[k + 3] = 170 + 85 * pulse; }      // trails burn white-hot
+    }
+    offCtx.putImageData(img, 0, 0);
+    if (!G._bl) { G._bl = document.createElement('canvas'); G._bl.width = G._bl.height = 20; }
+    const bl = G._bl.getContext('2d'); bl.clearRect(0, 0, 20, 20); bl.drawImage(off, 0, 0, 20, 20);          // the map shrunk to 20x20: stretched back it becomes a soft glow
+    ctx.save(); ctx.beginPath(); ctx.arc(CX, CY, R0, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = G._wf || (G._wf = (() => { const gr = ctx.createRadialGradient(CX - R0 * 0.3, CY - R0 * 0.38, R0 * 0.05, CX, CY, R0); gr.addColorStop(0, '#343b70'); gr.addColorStop(0.5, '#171b3c'); gr.addColorStop(1, '#070818'); return gr; })());
+    ctx.fillRect(CX - R0, CY - R0, R0 * 2, R0 * 2);
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(off, GX, GY, GN * CELL, GN * CELL); ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(gridLines, GX, GY);
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.26; ctx.drawImage(G._bl, GX, GY, GN * CELL, GN * CELL); ctx.globalAlpha = 1;      // colour bleeding off every territory
+    // a slow glass sheen crossing the wafer
+    const sx = CX - R0 * 1.6 + ((K.t * 70) % (R0 * 4.4)); ctx.save(); ctx.translate(sx, CY); ctx.rotate(-0.42);
+    const sg = ctx.createLinearGradient(-90, 0, 90, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,246,230,0.10)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg; ctx.fillRect(-90, -R0 * 1.6, 180, R0 * 3.2); ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+    // light falls off toward the rim, with a window highlight top-left
+    ctx.fillStyle = G._sh || (G._sh = (() => { const gr = ctx.createRadialGradient(CX, CY, R0 * 0.45, CX, CY, R0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(4,0,8,0.5)'); return gr; })());
+    ctx.fillRect(CX - R0, CY - R0, R0 * 2, R0 * 2);
+    ctx.fillStyle = G._hl || (G._hl = (() => { const gr = ctx.createRadialGradient(CX - R0 * 0.45, CY - R0 * 0.55, 0, CX - R0 * 0.45, CY - R0 * 0.55, R0 * 0.9); gr.addColorStop(0, 'rgba(255,250,240,0.13)'); gr.addColorStop(1, 'rgba(255,250,240,0)'); return gr; })());
+    ctx.fillRect(CX - R0, CY - R0, R0 * 2, R0 * 2);
+    ctx.beginPath(); ctx.arc(CX, CY, R0 + 2, 0, Math.PI * 2); ctx.arc(CX, CY, R, 0, Math.PI * 2, true); ctx.fillStyle = 'rgba(30,0,8,0.82)'; ctx.fill();
+    ctx.restore();
+    // rim light on the wafer edge
+    ctx.save(); ctx.shadowColor = 'rgba(255,190,70,0.9)'; ctx.shadowBlur = 26; ctx.lineWidth = 4; ctx.strokeStyle = '#FFD86B'; ctx.beginPath(); ctx.arc(CX, CY, R0, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.arc(CX, CY, R0 - 2, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke(); ctx.restore();
+    if (R < R0 - 1) { ctx.save(); ctx.setLineDash([16, 10]); ctx.lineDashOffset = -K.t * 40; ctx.strokeStyle = '#ff5a6b'; ctx.lineWidth = 4; ctx.shadowColor = '#ff2d45'; ctx.shadowBlur = 22; ctx.beginPath(); ctx.arc(CX, CY, R, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    const act = active(), small = act.length > 70;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of act) if (!p.dead) { const c = TEAMS[p.team].rgb, z = p.bot ? 30 : 46; ctx.globalAlpha = p.bot ? 0.5 : 0.8; ctx.drawImage(soft(c[0], c[1], c[2], 0.55), p.x - z, p.y - z, z * 2, z * 2); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    for (const p of act) if (!p.dead) drawPlayer(ctx, p);
+    for (const p of act) if (!p.dead) K.label(ctx, p.x, p.y - 20, p.name, p.bot ? 'rgba(255,240,220,0.7)' : TEAMS[p.team].color, p.bot ? 11 : small ? 12 : 14, p.bot ? 500 : 700);
+  },
+  overlay(ctx) {
+    if (phase === 'count') {
+      if (clock < 3) big(ctx, ['3', '2', '1'][Math.floor(clock)], 1 - (clock % 1));
+      else big(ctx, 'จุดประทัด! 点炮', 1 - (clock - 3), K.C.gold2, 90);
+      if (clock < 3) { ctx.save(); ctx.font = K.font(30, 600); ctx.textAlign = 'center'; ctx.fillStyle = K.C.cream; ctx.strokeStyle = '#2a0308'; ctx.lineWidth = 6; ctx.strokeText('หาตัวเองบนจอ · จุดเกิดสุ่มทั่ว wafer', CX, CY + 420); ctx.fillText('หาตัวเองบนจอ · จุดเกิดสุ่มทั่ว wafer', CX, CY + 420); ctx.restore(); }
+    }
+  },
+  info() {
+    if (!sc || phase === 'play' && K.t - (G._st || 0) > 0.5) { if (phase !== 'end') sc = scores(); G._st = K.t; }
+    const top = active().sort((a, b) => b.caps - a.caps).slice(0, 4);
+    return {
+      title: 'Firecracker Yield', sub: `鞭炮良率 · ห้อง ${code} · ${humans().length} คน${active().length > humans().length ? ' + บอท ' + (active().length - humans().length) : ''}`,
+      stats: [{ k: 'เวลาเหลือ', v: K.fmt(phase === 'play' ? DUR - clock : phase === 'count' ? DUR : 0) }, { k: 'นำอยู่', v: sc[0].name.replace('ทีม', ''), c: sc[0].color }, { k: 'Yield ทีมนำ', v: sc[0].pct.toFixed(0) + '%', c: sc[0].color }],
+      zone: (R0 - R) / (R0 - R1), zoneLabel: 'Edge exclusion ขยาย',
+      boardTitle: '% Yield ทีม · คนยึดเก่ง', boardUnit: 'yield / die', boardRows: 8,
+      board: sc.map(s => ({ name: `${s.name} ${s.zh}`, color: s.color, val: s.pct.toFixed(1) + '%' }))
+        .concat(top.map(p => ({ name: p.name, color: TEAMS[p.team].color, val: '+' + p.caps, tag: p.bot ? TEAMS[p.team].name : p.dept, tagC: TEAMS[p.team].color, dead: p.dead > 0 }))),
+    };
+  },
+};
 function drawPlayer(ctx, p) {
   const c = TEAMS[p.team].color, s = p.bot ? 1 : 1.25;
   ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a + Math.PI / 2); ctx.scale(s, s);
-  if (!p.bot) { ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill(); }
+  if (!p.bot) { ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fillStyle = p.on ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.25)'; ctx.fill(); }
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; K.rr(ctx, -6, -9, 14, 22, 4); ctx.fill();
   K.rr(ctx, -7, -11, 14, 22, 4); ctx.fillStyle = '#e8283f'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = c; ctx.stroke();
   ctx.fillStyle = K.C.gold2; ctx.fillRect(-7, -3, 14, 3); ctx.fillRect(-7, 4, 14, 2);
   ctx.restore();
-  const bx = p.x - Math.cos(p.a) * 13 * s, by = p.y - Math.sin(p.a) * 13 * s, f = Math.sin(K.t * 30 + p.id) * 2;
-  ctx.fillStyle = '#fff6c4'; ctx.beginPath(); ctx.arc(bx, by, 2.6 + f * 0.4, 0, Math.PI * 2); ctx.fill();
-  if (phase === 'play' && K.rand() < 0.3) K.parts.push({ x: bx, y: by, vx: K.r(-30, 30), vy: K.r(-30, 30), life: 0.25, max: 0.25, color: K.C.gold2, sz: 2 });
+  const bx = p.x - Math.cos(p.a) * 13 * s, by = p.y - Math.sin(p.a) * 13 * s;
+  ctx.fillStyle = '#fff6c4'; ctx.beginPath(); ctx.arc(bx, by, 2.6 + Math.sin(K.t * 30 + p.id) * 0.8, 0, Math.PI * 2); ctx.fill();
+  if (phase === 'play' && K.parts.length < 500 && Math.random() < 0.25) K.parts.push({ x: bx, y: by, vx: K.r(-30, 30), vy: K.r(-30, 30), life: 0.25, max: 0.25, color: K.C.gold2, sz: 2 });
 }
 function big(ctx, txt, a, color = K.C.gold2, size = 120) {
-  ctx.save(); ctx.globalAlpha = K.clamp(a, 0, 1); ctx.font = K.font(size, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.font = K.font(size, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = 10; ctx.strokeStyle = '#2a0308'; ctx.strokeText(txt, CX, CY - 140);
   ctx.shadowColor = color; ctx.shadowBlur = 30; ctx.fillStyle = color; ctx.fillText(txt, CX, CY - 140); ctx.restore();
 }
 
-// ---------- lobby card + QR ----------
-function joinURL() {
-  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
-  return base + 'play.html?r=' + code + (Net.MODE === 'bc' ? '&net=bc' : '');
-}
-function makeQR() {
-  const qr = qrcode(0, 'M'); qr.addData(joinURL()); qr.make();
-  const n = qr.getModuleCount(), s = 8, c = document.createElement('canvas'); c.width = c.height = (n + 4) * s;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1a0509';
-  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect((k + 2) * s, (r + 2) * s, s, s);
-  qrImg = c;
-}
-function drawLobby(ctx) {
-  const x = 330, y = 150, w = 740, h = 640;
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 40;
-  K.rr(ctx, x, y, w, h, 28); ctx.fillStyle = 'rgba(28,4,10,0.93)'; ctx.fill(); ctx.shadowBlur = 0;
-  ctx.strokeStyle = K.C.gold; ctx.lineWidth = 3; ctx.stroke();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = K.C.gold2; ctx.font = K.font(40, 700); ctx.fillText('สแกนเพื่อเข้าเล่น 扫码', x + w / 2, y + 50);
-  if (qrImg) { const qs = 330; ctx.imageSmoothingEnabled = false; ctx.drawImage(qrImg, x + 40, y + 100, qs, qs); ctx.imageSmoothingEnabled = true; }
-  else { ctx.fillStyle = 'rgba(255,230,190,0.6)'; ctx.font = K.font(22, 500); ctx.fillText('กำลังเปิดห้อง…', x + 205, y + 265); }
-  // code + url
-  const rx = x + 395;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(20, 500); ctx.fillText('รหัสห้อง', rx, y + 118);
-  ctx.fillStyle = K.C.gold2; ctx.font = K.font(92, 700); ctx.fillText(code, rx - 4, y + 190);
-  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(17, 400);
-  const u = joinURL().replace(/^https?:\/\//, '');
-  ctx.fillText('หรือพิมพ์ในเบราว์เซอร์มือถือ', rx, y + 258);
-  ctx.fillStyle = K.C.cream; ctx.font = K.font(u.length > 40 ? 13 : u.length > 34 ? 15 : 18, 600); ctx.fillText(u, rx, y + 286);
-  ctx.fillStyle = 'rgba(255,230,190,0.75)'; ctx.font = K.font(17, 400);
-  ['ไม่ต้องลงแอป · ไม่ต้องล็อกอิน', 'ระบบสุ่มทีมให้ หาร 4 เท่าๆ กัน', 'ลากนิ้ว = เลี้ยว · วนกลับบ้าน = ยึด'].forEach((s, i) => ctx.fillText('• ' + s, rx, y + 336 + i * 30));
-  // team columns
-  const c = teamCounts(), cw = (w - 60) / 4;
-  TEAMS.forEach((tm, k) => {
-    const cx = x + 30 + k * cw;
-    K.rr(ctx, cx + 4, y + 456, cw - 8, 160, 14); ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill(); ctx.strokeStyle = tm.color + '99'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.textAlign = 'center'; ctx.fillStyle = tm.color; ctx.font = K.font(20, 700); ctx.fillText(`${tm.name} ${tm.zh} · ${c[k]}`, cx + cw / 2, y + 478);
-    const names = active().filter(p => p.team === k).slice(-6);
-    ctx.font = K.font(15, 500);
-    names.forEach((p, i) => { ctx.fillStyle = p.bot ? 'rgba(255,230,190,0.5)' : K.C.cream; ctx.fillText(p.name, cx + cw / 2, y + 506 + i * 18); });
-  });
-  ctx.restore();
-}
-
-// ---------- host buttons (click on the big screen, or keys) ----------
-const btns = [];
-function drawButtons(ctx) {
-  btns.length = 0;
-  const list = phase === 'lobby' ? [['▶ เริ่มเกม (Space)', 'start', K.C.gold2], ['🎲 สุ่มทีมใหม่ (R)', 'shuffle', K.C.cream], ['+4 บอท (B)', 'bots', 'rgba(255,230,190,0.7)'], ['ลบบอท (X)', 'nobots', 'rgba(255,230,190,0.7)']]
-    : phase === 'end' ? [['↺ กลับห้องรอ (Space)', 'lobby', K.C.gold2]]
-      : [['■ จบรอบ (E)', 'stop', 'rgba(255,230,190,0.6)']];
-  let x = 150; const y = 20;
-  ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  for (const [label, id, col] of list) {
-    ctx.font = K.font(18, 600); const w = ctx.measureText(label).width + 30;
-    K.rr(ctx, x, y, w, 40, 20); ctx.fillStyle = id === 'start' || id === 'lobby' ? 'rgba(200,16,46,0.9)' : 'rgba(22,4,10,0.85)'; ctx.fill();
-    ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = col; ctx.fillText(label, x + 15, y + 21);
-    btns.push({ id, x, y, w, h: 40 }); x += w + 10;
-  }
-  ctx.restore();
-}
-function act(id) {
-  if (id === 'start' && phase === 'lobby') { if (!active().length) addBots(8); startRound(); }
-  else if (id === 'shuffle' && phase === 'lobby') shuffleTeams();
-  else if (id === 'bots' && phase === 'lobby') addBots(4);
-  else if (id === 'nobots' && phase === 'lobby') { for (const p of pl) if (p.bot) p.left = true; }
-  else if (id === 'lobby' && phase === 'end') toLobby();
-  else if (id === 'stop' && (phase === 'play' || phase === 'count')) { clock = DUR + 1; if (phase === 'count') phase = 'play'; }
-}
+// ---------- controls on this screen ----------
+$('bStart').onclick = () => act('start'); $('bShuffle').onclick = () => act('shuffle'); $('bBots').onclick = () => act('bots', { n: 4 });
+$('bAdmin').onclick = () => adminPop(); $('bFull').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+$('adminpop').onclick = () => adminPop(false);
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === ' ') { e.preventDefault(); act(phase === 'lobby' ? 'start' : 'lobby'); }
-  else if (k === 'r') act('shuffle'); else if (k === 'b') act('bots'); else if (k === 'x') act('nobots'); else if (k === 'e') act('stop');
+  else if (k === 'r') act('shuffle'); else if (k === 'b') act('bots', { n: 4 }); else if (k === 'x') act('nobots'); else if (k === 'e') act('stop');
+  else if (k === 'a') adminPop(); else if (k === 'escape') adminPop(false);
   else if (k === 'f') document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
 });
-addEventListener('click', e => {
-  const cv = document.getElementById('stage'); if (!cv) return;
-  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * K.W / r.width, y = (e.clientY - r.top) * K.H / r.height;
-  for (const b of btns) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) act(b.id);
-});
-
-// ---------- state to every phone, 6x a second ----------
-// run-length: letter + count ("n12p3z") -- territories are big blobs, so this is ~10x smaller
-function rle(s) { let o = ""; for (let i = 0; i < s.length;) { let j = i; while (j < s.length && s[j] === s[i]) j++; o += s[i] + (j - i > 1 ? j - i : ""); i = j; } return o; }
-function viewFor(p) {
-  const [ci, cj] = cellOf(p.x, p.y), hw = (VW - 1) / 2, hh = (VH - 1) / 2; let s = '';
-  for (let j = cj - hh; j <= cj + hh; j++) for (let i = ci - hw; i <= ci + hw; i++) {
-    if (i < 0 || j < 0 || i >= GN || j >= GN) { s += 'z'; continue; }
-    const q = idx(i, j), t = trail[q];
-    if (t && pl[t - 1]) s += t - 1 === p.id ? 'm' : 'abcd'[pl[t - 1].team];
-    else s += own[q] < 0 ? 'z' : 'nopqr'[own[q]];
-  }
-  const near = [];
-  for (const o of pl) if (o !== p && !o.left && !o.dead) {
-    const dx = (o.x - p.x) / CELL, dy = (o.y - p.y) / CELL;
-    if (Math.abs(dx) < hw + 1 && Math.abs(dy) < hh + 1) near.push([+dx.toFixed(1), +dy.toFixed(1), o.team, +o.a.toFixed(2)]);
-  }
-  return { v: rle(s), vw: VW, vh: VH, fx: +(((p.x - GX) / CELL - ci) - 0.5).toFixed(2), fy: +(((p.y - GY) / CELL - cj) - 0.5).toFixed(2), near };
+// Fill the window whatever its shape: the design is 1080 units tall and as wide as the window is; a narrow window
+// (4:3 projector) gets a 1620-wide design that is taller instead. Nothing is letterboxed between 4:3 and 21:9.
+function layout() {
+  const a = innerWidth / Math.max(1, innerHeight);
+  if (a >= 1.5) { LH = 1080; LW = Math.round(Math.min(2700, 1080 * a)); } else { LW = 1620; LH = Math.round(Math.min(1500, 1620 / a)); }
+  const st = document.documentElement.style; st.setProperty('--s', Math.min(innerWidth / LW, innerHeight / LH)); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px');
+  $('lobby').classList.toggle('narrow', LW < 1760);
+  FW = LW - 464; FH = LH - 272;                    // the room: left 424, right 40, top 144, bottom 128 (see glass.css)
+  const f = $('fld'); if (f.width !== FW) f.width = FW; if (f.height !== FH) f.height = FH;
+  BW = Math.round(BH * LW / LH); const bg = $('bgfx'); if (bg.width !== BW) bg.width = BW;
+  if (K.resize) K.resize(LW, LH);
+  chipSig = ''; rosterDirty = true;
 }
-setInterval(() => {
-  if (!own) return;   // board not built yet (fonts still loading)
-  const sc = scores(), pct = [0, 0, 0, 0]; sc.forEach(s => pct[s.k] = +s.pct.toFixed(1));
-  const rank = [0, 0, 0, 0]; sc.forEach((s, i) => rank[s.k] = i + 1);
-  const tl = phase === 'play' ? Math.max(0, DUR - clock) : phase === 'count' ? DUR : 0;
-  for (const p of pl) {
-    if (!p.cid || p.left) continue;
-    const m = { t: 'st', ph: phase, cd: phase === 'count' ? Math.max(0, 3 - clock) : 0, tl: Math.ceil(tl), team: p.team, name: p.name, dead: +p.dead.toFixed(1), caps: p.caps, cuts: p.cuts, trail: p.tr.length,
-      pct, rank: rank[p.team], n: humans().length, a: +p.a.toFixed(2), sp: SPEED / CELL, tu: TURN, win: winner ? winner.k : -1 };
-    if (phase !== 'lobby') Object.assign(m, viewFor(p)); else m.tc = teamCounts();
-    net.send(p.cid, m);
-  }
-}, 100);   // 10x a second; the phone predicts in between
+addEventListener('resize', layout);
+addEventListener('beforeunload', persist);
 
-window.__stat = () => !own ? "loading" : `${phase} room=${code} net=${net.status} humans=${humans().length} conns=${net.count} turn=${Net.turn()} ` + scores().map(s => s.name + ':' + s.pct.toFixed(1)).join(' ');
-window.__act = act;
+// ---------- clock: a worker timer keeps the round running even if this tab is not in front ----------
+let lastT = performance.now(), acc = 0;
+function tick() {
+  if (!own) return;
+  const now = performance.now(); acc += Math.min(0.25, (now - lastT) / 1000); lastT = now;
+  let n = 0; while (acc >= 1 / 60 && n < 10) { step(1 / 60); acc -= 1 / 60; n++; simN++; } if (n === 10) acc = 0;
+  if (now - simT > 1000) { simHz = Math.round(simN * 1000 / (now - simT)); simN = 0; simT = now; }
+  netTick(now); lobbyDom();
+}
+try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' }))); w.onmessage = tick; }
+catch { setInterval(tick, 16); }
+requestAnimationFrame(lobbyFrame);
+
+window.__stat = () => !own ? 'loading' : `${phase} room=${code} net=${net.status} inst=${net.info().length} humans=${humans().length} online=${online().length} all=${active().length} hz=${simHz} swaps=${net.swaps} drops=${net.drops}`;
+window.__act = act; window.__pin = () => saved.pin; window.__net = net;
+window.__pl = () => active().map(p => ({ id: p.id, name: p.name, dept: p.dept, team: p.team, bot: p.bot, on: p.on, x: Math.round(p.x), y: Math.round(p.y), lx: Math.round(p.lx), ly: Math.round(p.ly), caps: p.caps, cuts: p.cuts, dead: p.dead > 0 }));
 K.run(G);
 </script></body></html>
